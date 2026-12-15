@@ -46,6 +46,7 @@ import {
 } from '../types/platform';
 import {
   buildAnimationOneMonthSchedule,
+  buildDefaultMicaelTimeLogs,
   buildVehicleThreeMonthSchedule,
   deriveFlashcardDecks,
   normalizeModuleOrder,
@@ -111,6 +112,11 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     kanbanColumns: Array.isArray(ws.kanbanColumns) && ws.kanbanColumns.length > 0 ? ws.kanbanColumns : DEFAULT_KANBAN_COLUMNS.map((c) => ({ ...c })),
     subtasks: Array.isArray(ws.subtasks) ? ws.subtasks : base.subtasks,
     organizations: Array.isArray(ws.organizations) ? ws.organizations : base.organizations,
+    micaelTimeLogs: Array.isArray(ws.micaelTimeLogs)
+      ? ws.micaelTimeLogs
+      : base.mode === 'seeded'
+        ? buildDefaultMicaelTimeLogs()
+        : [],
     mindMaps: Array.isArray(ws.mindMaps) ? ws.mindMaps : base.mindMaps,
     alarms: Array.isArray(ws.alarms) ? ws.alarms : base.alarms,
     productsServices: Array.isArray(ws.productsServices) ? ws.productsServices : base.productsServices,
@@ -651,6 +657,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         tasks: ws.tasks.filter((x) => !x.isTemplateSeed),
         subtasks: ws.subtasks.filter((x) => !x.isTemplateSeed),
         organizations: ws.organizations.filter((x) => !x.isTemplateSeed),
+        micaelTimeLogs: (ws.micaelTimeLogs || []).filter((x) => !x.isTemplateSeed),
         transactions: ws.transactions.filter((x) => !x.isTemplateSeed),
         bomItems: ws.bomItems.filter((x) => !x.isTemplateSeed),
         cmvRecipes: ws.cmvRecipes.filter((x) => !x.isTemplateSeed),
@@ -737,6 +744,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ...ws,
               organizations: buildSeedOrganizations(),
               teamMembers: buildSeedTeam(),
+              micaelTimeLogs: buildDefaultMicaelTimeLogs(),
             };
           case 'portfolio':
             return { ...ws, portfolioItems: buildSeedPortfolio() };

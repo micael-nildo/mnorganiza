@@ -845,6 +845,17 @@ export interface CurriculumData {
   achievements: CurriculumAchievement[];
 }
 
+export interface MicaelTimeLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  hours: number;
+  tag: string; // Etiqueta
+  organization: string; // Organização
+  product: string; // Produto
+  notes?: string;
+  isTemplateSeed?: boolean;
+}
+
 export interface WorkspaceData {
   id: string;
   name: string;
@@ -857,6 +868,7 @@ export interface WorkspaceData {
   tasks: TaskItem[];
   subtasks: SubtaskItem[];
   organizations: OrganizationItem[];
+  micaelTimeLogs?: MicaelTimeLog[];
   transactions: BudgetTransaction[];
   bomItems: BomItem[];
   cmvRecipes: CmvRecipe[];

@@ -5,6 +5,7 @@ import {
   type EnglishSkill,
   type Flashcard,
   type FlashcardDeck,
+  type MicaelTimeLog,
   type ModuleKey,
   type OrganizationItem,
   type ProductServiceItem,
@@ -1767,6 +1768,314 @@ export function buildAnimationOneMonthSchedule(
   });
 
   return { tasks, subtasks };
+}
+
+// ============================================================
+// Micael Worked Hours Analytics (Day, Week, Month, Year, Total + Tag, Org, Product)
+// ============================================================
+
+export function isMicaelAssignee(name?: string): boolean {
+  const n = (name || '').trim().toLowerCase();
+  if (!n) return false;
+  return n.includes('micael') || n.includes('titular');
+}
+
+export function calcTimeSpanHours(startTime?: string, endTime?: string, fallbackHours = 2): number {
+  const parse = (t?: string): number | null => {
+    if (!t || !/^\d{1,2}:\d{2}$/.test(t.trim())) return null;
+    const [h, m] = t.trim().split(':').map(Number);
+    if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+  };
+  const s = parse(startTime);
+  const e = parse(endTime);
+  if (s === null || e === null) return fallbackHours;
+  const diff = e - s;
+  if (diff <= 0) return fallbackHours;
+  return Math.round((diff / 60) * 100) / 100;
+}
+
+export function getTodayIsoLocal(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getIsoWeekKey(isoDate: string): { key: string; label: string } {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return { key: '0000-W00', label: 'Sem 0' };
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const weekYear = date.getUTCFullYear();
+  const wStr = String(weekNo).padStart(2, '0');
+  return {
+    key: `${weekYear}-W${wStr}`,
+    label: `S${wStr}/${String(weekYear).slice(-2)}`,
+  };
+}
+
+const MONTH_SHORT_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m || m < 1 || m > 12) return ym;
+  return `${MONTH_SHORT_PT[m - 1]}/${String(y).slice(-2)}`;
+}
+
+function formatDayLabel(iso: string): string {
+  const [, m, d] = iso.split('-');
+  if (!m || !d) return iso;
+  return `${d}/${m}`;
+}
+
+export function buildDefaultMicaelTimeLogs(referenceDate = getTodayIsoLocal()): MicaelTimeLog[] {
+  const shift = (offsetDays: number) => shiftIsoDate(referenceDate, offsetDays);
+  const rows: Array<Omit<MicaelTimeLog, 'id' | 'isTemplateSeed'>> = [
+    // Hoje & Esta Semana
+    { date: shift(0), hours: 3.5, tag: 'CAD 3D', organization: 'Equipe Aeronave RC', product: 'Aeronave RC', notes: 'Revisão estrutural das nervuras e longarina principal' },
+    { date: shift(0), hours: 2.0, tag: 'Desenvolvimento', organization: 'Empresa MN', product: 'MN Organiza', notes: 'Automação de indicadores e painéis executivos' },
+    { date: shift(-1), hours: 4.0, tag: 'Engenharia', organization: 'Equipe Carro', product: 'Carro', notes: 'Cinemática da suspensão double wishbone e FEA' },
+    { date: shift(-1), hours: 2.5, tag: 'Estudos', organization: 'MN Acadêmico', product: 'ITA / Concursos', notes: 'Bloco de Mecânica Clássica e revisão FSRS' },
+    { date: shift(-2), hours: 3.0, tag: 'Simulação', organization: 'Equipe Foguete', product: 'Foguete', notes: 'Curva de empuxo N2O/Etanol e estabilidade OpenRocket' },
+    { date: shift(-2), hours: 2.5, tag: 'Animação 3D', organization: 'Estúdio Criativo MN', product: 'Animação 3D', notes: 'Lookdev PBR e bloqueio de câmeras cinematográficas' },
+    { date: shift(-3), hours: 3.5, tag: 'Eletrônica', organization: 'Laboratório Satélite', product: 'Satélite', notes: 'Orçamento de potência EPS 1U/3U e telemetria UHF' },
+    { date: shift(-4), hours: 3.0, tag: 'Engenharia', organization: 'Equipe Moto', product: 'Moto', notes: 'Geometria do chassi treliça e ergonomia de pilotagem' },
+    { date: shift(-5), hours: 2.5, tag: 'Gestão', organization: 'Empresa MN', product: 'Consultoria 3D', notes: 'Proposta comercial, precificação e reuniões com clientes' },
+    // Semanas anteriores do mesmo mês
+    { date: shift(-8), hours: 4.5, tag: 'CAD 3D', organization: 'Equipe Carro', product: 'Carro', notes: 'Modelagem do chassi tubular e pontos de fixação' },
+    { date: shift(-10), hours: 3.5, tag: 'Simulação', organization: 'Equipe Aeronave RC', product: 'Aeronave RC', notes: 'Análise XFLR5 de perfil aerodinâmico e estabilidade' },
+    { date: shift(-12), hours: 3.0, tag: 'Animação 3D', organization: 'Estúdio Criativo MN', product: 'ArchViz 4K', notes: 'Iluminação HDRI e renderização de interiores 4K' },
+    { date: shift(-15), hours: 4.0, tag: 'Engenharia', organization: 'Equipe Foguete', product: 'Foguete', notes: 'Dimensionamento de injetor e tanque pressurizado' },
+    { date: shift(-19), hours: 3.5, tag: 'Desenvolvimento', organization: 'Empresa MN', product: 'MN Organiza', notes: 'Módulo financeiro e cronograma de engenharia' },
+    { date: shift(-23), hours: 3.0, tag: 'Eletrônica', organization: 'Laboratório Satélite', product: 'Satélite', notes: 'Firmware OBC e integração de sensores IMU' },
+    // Meses anteriores do mesmo ano
+    { date: shift(-38), hours: 5.5, tag: 'Engenharia', organization: 'Equipe Aeronave RC', product: 'Aeronave RC', notes: 'Corte laser, entelagem e ensaio estático da asa' },
+    { date: shift(-45), hours: 4.5, tag: 'CAD 3D', organization: 'Equipe Moto', product: 'Moto', notes: 'Modelagem do tanque, balança traseira e carenagem' },
+    { date: shift(-62), hours: 5.0, tag: 'Animação 3D', organization: 'Estúdio Criativo MN', product: 'Animação 3D', notes: 'Rigging de personagens e animação de cenas-chave' },
+    { date: shift(-78), hours: 6.0, tag: 'Simulação', organization: 'Equipe Foguete', product: 'Foguete', notes: 'Teste de paraquedas e recuperação dual-deploy' },
+    { date: shift(-95), hours: 5.0, tag: 'Gestão', organization: 'Empresa MN', product: 'Consultoria 3D', notes: 'Planejamento trimestral e captação de projetos' },
+    { date: shift(-120), hours: 6.5, tag: 'Estudos', organization: 'MN Acadêmico', product: 'ITA / Concursos', notes: 'Maratona de simulados e caderno de erros' },
+    { date: shift(-155), hours: 5.5, tag: 'Engenharia', organization: 'Equipe Carro', product: 'Carro', notes: 'Balanço aerodinâmico e difusor traseiro' },
+    { date: shift(-190), hours: 4.5, tag: 'Eletrônica', organization: 'Laboratório Satélite', product: 'Satélite', notes: 'Revisão CDR e testes de vibração estrutural' },
+    // Ano anterior (para gráfico anual multi-ano)
+    { date: shift(-380), hours: 8.0, tag: 'Engenharia', organization: 'Equipe Aeronave RC', product: 'Aeronave RC', notes: 'Projeto conceitual e primeiros voos de protótipo' },
+    { date: shift(-410), hours: 7.5, tag: 'CAD 3D', organization: 'Equipe Carro', product: 'Carro', notes: 'Conceito inicial de chassi e ergonomia' },
+    { date: shift(-445), hours: 6.5, tag: 'Animação 3D', organization: 'Estúdio Criativo MN', product: 'ArchViz 4K', notes: 'Entrega de portfólio comercial de maquetes 3D' },
+    { date: shift(-490), hours: 7.0, tag: 'Desenvolvimento', organization: 'Empresa MN', product: 'MN Organiza', notes: 'Arquitetura inicial da plataforma MN Organiza' },
+    { date: shift(-540), hours: 6.0, tag: 'Simulação', organization: 'Equipe Foguete', product: 'Foguete', notes: 'Estudos preliminares de propulsão híbrida' },
+  ];
+
+  return rows.map((r, idx) => ({
+    ...r,
+    id: `mlog-seed-${idx + 1}`,
+    isTemplateSeed: true,
+  }));
+}
+
+export interface MicaelHoursBucket {
+  key: string;
+  label: string;
+  hours: number;
+}
+
+export interface MicaelDimensionSlice {
+  name: string;
+  hours: number;
+  pct: number;
+}
+
+export interface MicaelHoursAnalytics {
+  totals: {
+    todayHours: number;
+    weekHours: number;
+    monthHours: number;
+    yearHours: number;
+    allTimeHours: number;
+    avgDailyHours: number;
+    activeDays: number;
+    entriesCount: number;
+  };
+  byDay: MicaelHoursBucket[];
+  byWeek: MicaelHoursBucket[];
+  byMonth: MicaelHoursBucket[];
+  byYear: MicaelHoursBucket[];
+  byTag: MicaelDimensionSlice[];
+  byOrganization: MicaelDimensionSlice[];
+  byProduct: MicaelDimensionSlice[];
+  availableTags: string[];
+  availableOrganizations: string[];
+  availableProducts: string[];
+}
+
+export function aggregateMicaelWorkedHours(params: {
+  timeLogs: MicaelTimeLog[];
+  tasks: TaskItem[];
+  subtasks: SubtaskItem[];
+  includeSchedule?: boolean;
+  referenceDate?: string;
+  filterTag?: string;
+  filterOrg?: string;
+  filterProduct?: string;
+}): MicaelHoursAnalytics {
+  const refDate = params.referenceDate || getTodayIsoLocal();
+  const refWeekKey = getIsoWeekKey(refDate).key;
+  const refMonthKey = refDate.slice(0, 7);
+  const refYearKey = refDate.slice(0, 4);
+
+  interface NormalizedEntry {
+    date: string;
+    hours: number;
+    tag: string;
+    organization: string;
+    product: string;
+  }
+
+  const allEntries: NormalizedEntry[] = [];
+
+  for (const log of params.timeLogs || []) {
+    if (!log || !log.date || !(Number(log.hours) > 0)) continue;
+    allEntries.push({
+      date: log.date.slice(0, 10),
+      hours: Math.round(Number(log.hours) * 100) / 100,
+      tag: (log.tag || 'Geral').trim() || 'Geral',
+      organization: (log.organization || 'Pessoal / MN').trim() || 'Pessoal / MN',
+      product: (log.product || 'Geral').trim() || 'Geral',
+    });
+  }
+
+  if (params.includeSchedule) {
+    const taskById = new Map<string, TaskItem>();
+    for (const t of params.tasks || []) {
+      taskById.set(t.id, t);
+      if (!isMicaelAssignee(t.assigneeName)) continue;
+      const pct = t.status === 'Concluído' ? 1 : Math.max(0, Math.min(100, Number(t.progress) || 0)) / 100;
+      if (pct <= 0) continue;
+      const baseHours = calcTimeSpanHours(t.startTime, t.endTime, 2);
+      const workedHours = Math.round(baseHours * pct * 100) / 100;
+      if (workedHours <= 0) continue;
+      const dateStr = (t.startDate || t.endDate || refDate).slice(0, 10);
+      const tag = (t.tags && t.tags.length > 0 && t.tags[0]) ? t.tags[0] : (t.pillar || 'Cronograma');
+      const org = (t.organizationName || '').trim() || `Pilar ${t.pillar || 'Geral'}`;
+      const product = (t.subtopic || '').trim() || t.pillar || 'Geral';
+      allEntries.push({ date: dateStr, hours: workedHours, tag, organization: org, product });
+    }
+
+    for (const s of params.subtasks || []) {
+      if (!s.isCompleted || !isMicaelAssignee(s.assigneeName)) continue;
+      const parent = taskById.get(s.taskId);
+      const hours = calcTimeSpanHours(s.startTime || parent?.startTime, s.endTime || parent?.endTime, 1.5);
+      const dateStr = (s.endDate || s.dueDate || s.startDate || parent?.startDate || refDate).slice(0, 10);
+      const tag = (parent?.tags && parent.tags[0]) ? parent.tags[0] : (parent?.pillar || 'Subtarefa');
+      const org = (parent?.organizationName || '').trim() || `Pilar ${parent?.pillar || 'Geral'}`;
+      const product = (parent?.subtopic || '').trim() || parent?.pillar || 'Geral';
+      allEntries.push({ date: dateStr, hours, tag, organization: org, product });
+    }
+  }
+
+  const availableTags = Array.from(new Set(allEntries.map((e) => e.tag))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const availableOrganizations = Array.from(new Set(allEntries.map((e) => e.organization))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const availableProducts = Array.from(new Set(allEntries.map((e) => e.product))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  const filtered = allEntries.filter((e) => {
+    if (params.filterTag && params.filterTag !== 'ALL' && e.tag !== params.filterTag) return false;
+    if (params.filterOrg && params.filterOrg !== 'ALL' && e.organization !== params.filterOrg) return false;
+    if (params.filterProduct && params.filterProduct !== 'ALL' && e.product !== params.filterProduct) return false;
+    return true;
+  });
+
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+
+  let todayHours = 0;
+  let weekHours = 0;
+  let monthHours = 0;
+  let yearHours = 0;
+  let allTimeHours = 0;
+
+  const dayMap = new Map<string, number>();
+  const weekMap = new Map<string, { label: string; hours: number }>();
+  const monthMap = new Map<string, number>();
+  const yearMap = new Map<string, number>();
+  const tagMap = new Map<string, number>();
+  const orgMap = new Map<string, number>();
+  const productMap = new Map<string, number>();
+
+  for (const e of filtered) {
+    allTimeHours += e.hours;
+    const wk = getIsoWeekKey(e.date);
+    const ym = e.date.slice(0, 7);
+    const yr = e.date.slice(0, 4);
+
+    if (e.date === refDate) todayHours += e.hours;
+    if (wk.key === refWeekKey) weekHours += e.hours;
+    if (ym === refMonthKey) monthHours += e.hours;
+    if (yr === refYearKey) yearHours += e.hours;
+
+    dayMap.set(e.date, (dayMap.get(e.date) || 0) + e.hours);
+    const curW = weekMap.get(wk.key);
+    weekMap.set(wk.key, { label: wk.label, hours: (curW?.hours || 0) + e.hours });
+    monthMap.set(ym, (monthMap.get(ym) || 0) + e.hours);
+    yearMap.set(yr, (yearMap.get(yr) || 0) + e.hours);
+
+    tagMap.set(e.tag, (tagMap.get(e.tag) || 0) + e.hours);
+    orgMap.set(e.organization, (orgMap.get(e.organization) || 0) + e.hours);
+    productMap.set(e.product, (productMap.get(e.product) || 0) + e.hours);
+  }
+
+  const byDay: MicaelHoursBucket[] = Array.from(dayMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-14)
+    .map(([key, hours]) => ({ key, label: formatDayLabel(key), hours: round2(hours) }));
+
+  const byWeek: MicaelHoursBucket[] = Array.from(weekMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([key, v]) => ({ key, label: v.label, hours: round2(v.hours) }));
+
+  const byMonth: MicaelHoursBucket[] = Array.from(monthMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([key, hours]) => ({ key, label: formatMonthLabel(key), hours: round2(hours) }));
+
+  const byYear: MicaelHoursBucket[] = Array.from(yearMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, hours]) => ({ key, label: key, hours: round2(hours) }));
+
+  const toSlices = (map: Map<string, number>): MicaelDimensionSlice[] =>
+    Array.from(map.entries())
+      .map(([name, hours]) => ({
+        name,
+        hours: round2(hours),
+        pct: allTimeHours > 0 ? Math.round((hours / allTimeHours) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.hours - a.hours);
+
+  const activeDays = dayMap.size;
+  return {
+    totals: {
+      todayHours: round2(todayHours),
+      weekHours: round2(weekHours),
+      monthHours: round2(monthHours),
+      yearHours: round2(yearHours),
+      allTimeHours: round2(allTimeHours),
+      avgDailyHours: activeDays > 0 ? round2(allTimeHours / activeDays) : 0,
+      activeDays,
+      entriesCount: filtered.length,
+    },
+    byDay,
+    byWeek,
+    byMonth,
+    byYear,
+    byTag: toSlices(tagMap),
+    byOrganization: toSlices(orgMap),
+    byProduct: toSlices(productMap),
+    availableTags,
+    availableOrganizations,
+    availableProducts,
+  };
 }
 
 

@@ -12,6 +12,7 @@ import {
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle,
+  BarChart3,
   Building2,
   Check,
   Edit3,
@@ -29,10 +30,11 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import { FolderLinkButton } from '../components/FolderLinkButton';
 import { EmptyModuleState } from '../components/EmptyModuleState';
+import { MicaelHoursPanel } from '../components/MicaelHoursPanel';
 import { calcMicaelWeeklyCommitment } from '../utils/mnLogic';
 import type { OrganizationItem, TeamMember } from '../types/platform';
 
-type TeamTab = 'micael' | 'integrantes' | 'organograma';
+type TeamTab = 'micael' | 'horas' | 'integrantes' | 'organograma';
 
 const ORG_TYPES: OrganizationItem['orgType'][] = [
   'Empresa',
@@ -328,6 +330,7 @@ export const TeamModule: React.FC = () => {
             {(
               [
                 ['micael', 'Minha Atuação'],
+                ['horas', 'Horas de Micael'],
                 ['integrantes', 'Integrantes'],
                 ['organograma', 'Organograma'],
               ] as const
@@ -418,6 +421,14 @@ export const TeamModule: React.FC = () => {
                   <ListTree className="w-3.5 h-3.5" /> Trajetória
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setTab('horas')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+              >
+                <BarChart3 className="w-3.5 h-3.5" /> Gráficos de Horas
+              </button>
 
               <button
                 type="button"
@@ -521,6 +532,9 @@ export const TeamModule: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* ABA 1B: GRÁFICOS DE HORAS TRABALHADAS DE MICAEL */}
+      {tab === 'horas' && <MicaelHoursPanel />}
 
       {/* ABA 2: DIRETÓRIO E EDIÇÃO DE INTEGRANTES */}
       {tab === 'integrantes' && (

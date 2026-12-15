@@ -206,6 +206,10 @@ import {
   calcProductFinancials,
   calcMicaelWeeklyCommitment,
   filterSubtasks,
+  isMicaelAssignee,
+  calcTimeSpanHours,
+  buildDefaultMicaelTimeLogs,
+  aggregateMicaelWorkedHours,
 } from './mnLogic';
 
 test('MN v2.0 logic: folder providers, subtask auto-progress, Gantt cascade, bulk alarms, products & Micael hours', () => {
@@ -591,6 +595,70 @@ test('buildVehicleThreeMonthSchedule builds 90-day 6-phase 12-subtask plan and b
   assert.equal(animPlan.tasks[0].startDate, '2027-01-04');
   assert.equal(animPlan.tasks[3].endDate, '2027-02-02'); // 30 days inclusive (0..29)
   assert.equal(calcDurationDays(animPlan.tasks[0].startDate, animPlan.tasks[3].endDate), 30);
+});
+
+test('aggregateMicaelWorkedHours computes day/week/month/year/total and tag/organization/product breakdowns', () => {
+  assert.equal(isMicaelAssignee('Micael Nildo'), true);
+  assert.equal(isMicaelAssignee('Nome 1'), false);
+  assert.equal(calcTimeSpanHours('08:30', '11:00'), 2.5);
+
+  const logs = [
+    { id: 'l1', date: '2026-12-15', hours: 3.5, tag: 'CAD 3D', organization: 'Equipe Carro', product: 'Carro' },
+    { id: 'l2', date: '2026-12-15', hours: 1.5, tag: 'Gestão', organization: 'Empresa MN', product: 'MN Organiza' },
+    { id: 'l3', date: '2026-12-14', hours: 4.0, tag: 'CAD 3D', organization: 'Equipe Carro', product: 'Carro' },
+    { id: 'l4', date: '2026-12-02', hours: 5.0, tag: 'Simulação', organization: 'Equipe Foguete', product: 'Foguete' },
+    { id: 'l5', date: '2026-09-10', hours: 6.0, tag: 'Eletrônica', organization: 'Laboratório Satélite', product: 'Satélite' },
+    { id: 'l6', date: '2025-11-20', hours: 10.0, tag: 'Engenharia', organization: 'Equipe Aeronave RC', product: 'Aeronave RC' },
+  ];
+
+  const res = aggregateMicaelWorkedHours({
+    timeLogs: logs,
+    tasks: [],
+    subtasks: [],
+    includeSchedule: false,
+    referenceDate: '2026-12-15',
+  });
+
+  assert.equal(res.totals.todayHours, 5.0);
+  assert.equal(res.totals.weekHours, 9.0); // Dec 14 (Mon) + Dec 15 (Tue)
+  assert.equal(res.totals.monthHours, 14.0); // Dec 02 + Dec 14 + Dec 15
+  assert.equal(res.totals.yearHours, 20.0); // All 2026 entries
+  assert.equal(res.totals.allTimeHours, 30.0); // 2025 + 2026
+  assert.equal(res.byYear.length, 2);
+  assert.equal(res.byTag[0].name, 'Engenharia');
+  assert.equal(res.byTag[0].hours, 10.0);
+  assert.equal(res.byOrganization.find((o) => o.name === 'Equipe Carro')?.hours, 7.5);
+  assert.equal(res.byProduct.find((p) => p.name === 'Carro')?.hours, 7.5);
+
+  // Filter by product
+  const filtered = aggregateMicaelWorkedHours({
+    timeLogs: logs,
+    tasks: [],
+    subtasks: [],
+    includeSchedule: false,
+    referenceDate: '2026-12-15',
+    filterProduct: 'Carro',
+  });
+  assert.equal(filtered.totals.allTimeHours, 7.5);
+  assert.equal(filtered.totals.todayHours, 3.5);
+
+  // Default seed builder produces non-empty buckets across all granularities
+  const seeded = buildDefaultMicaelTimeLogs('2026-12-15');
+  const seededRes = aggregateMicaelWorkedHours({
+    timeLogs: seeded,
+    tasks: [],
+    subtasks: [],
+    includeSchedule: false,
+    referenceDate: '2026-12-15',
+  });
+  assert.ok(seededRes.totals.todayHours > 0);
+  assert.ok(seededRes.totals.weekHours >= seededRes.totals.todayHours);
+  assert.ok(seededRes.totals.monthHours >= seededRes.totals.weekHours);
+  assert.ok(seededRes.totals.yearHours >= seededRes.totals.monthHours);
+  assert.ok(seededRes.totals.allTimeHours > seededRes.totals.yearHours);
+  assert.ok(seededRes.byTag.length >= 5);
+  assert.ok(seededRes.byOrganization.length >= 5);
+  assert.ok(seededRes.byProduct.length >= 5);
 });
 
 
