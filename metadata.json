@@ -1,0 +1,6 @@
+{
+  "name": "Atlas Mestre",
+  "description": "Plataforma integrada de Planejamento, Orçamento, Produção de Conteúdo, Gestão Empresarial, Engenharia Veicular, Portfólio 3D e Estudos (Concursos, ENEM e ITA com FSRS).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
