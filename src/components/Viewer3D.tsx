@@ -11,6 +11,7 @@ interface Viewer3DProps {
   preset?: PresetModelKey;
   heightClass?: string;
   title?: string;
+  accentColor?: string;
 }
 
 function detectSoftwareGl(): boolean {
@@ -32,7 +33,11 @@ function detectSoftwareGl(): boolean {
  * Builds composite 5-12 part procedural 3D subjects (never single primitives)
  * pivoted at bottom-center flush with y=0.
  */
-function buildProceduralPreset(preset: PresetModelKey, isSoftwareGl: boolean): THREE.Group {
+function buildProceduralPreset(
+  preset: PresetModelKey,
+  isSoftwareGl: boolean,
+  accentColor = '#dc2626',
+): THREE.Group {
   const group = new THREE.Group();
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x93c5fd,
@@ -45,7 +50,12 @@ function buildProceduralPreset(preset: PresetModelKey, isSoftwareGl: boolean): T
   });
   const carbonMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.45 });
   const alumMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.22, metalness: 0.88 });
-  const accentRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.35 });
+  const accentRed = new THREE.MeshStandardMaterial({
+    name: 'vehicleAccent',
+    color: new THREE.Color(accentColor),
+    roughness: 0.3,
+    metalness: 0.35,
+  });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0xb47846, roughness: 0.72, metalness: 0.05 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.82, metalness: 0.05 });
 
@@ -206,6 +216,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
   preset = 'casa',
   heightClass = 'h-80',
   title = 'Visualizador 3D Interativo',
+  accentColor,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -349,7 +360,7 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     controls.addEventListener('change', requestRender);
 
     // Build initial preset
-    modelRoot.add(buildProceduralPreset(preset, isSoftwareGl));
+    modelRoot.add(buildProceduralPreset(preset, isSoftwareGl, accentColor));
     requestRender();
 
     const resizeObserver = new ResizeObserver(() => {
@@ -391,6 +402,24 @@ export const Viewer3D: React.FC<Viewer3DProps> = ({
     });
     requestRenderRef.current?.();
   }, [wireframe]);
+
+  // Update 3D accent color dynamically without tearing down the WebGLRenderer
+  useEffect(() => {
+    const root = modelRootRef.current;
+    if (!root || !accentColor) return;
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((m) => {
+          if (m.name === 'vehicleAccent' && 'color' in m) {
+            (m as THREE.MeshStandardMaterial).color.set(accentColor);
+          }
+        });
+      }
+    });
+    requestRenderRef.current?.();
+  }, [accentColor]);
 
   const handleCameraPreset = (pos: [number, number, number]) => {
     if (!cameraRef.current || !controlsRef.current) return;

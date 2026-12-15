@@ -51,7 +51,7 @@ const VEHICLE_TASK_KEYWORDS: Record<VehicleType, string[]> = {
   moto: ['moto'],
 };
 
-const VEHICLE_COLOR_SWATCHES = ['#EF4444', '#F59E0B', '#8B5CF6', '#06B6D4', '#10B981', '#3B82F6', '#EC4899', '#14B8A6'];
+const VEHICLE_COLOR_SWATCHES = ['#EF4444', '#DB2777', '#8B5CF6', '#06B6D4', '#8B4513', '#2563EB', '#10B981', '#F59E0B'];
 
 const PRESET_TYPE_LABELS: Record<VehicleType, string> = {
   rc_plane: 'Aeronave / Drone (XFLR5)',
@@ -703,6 +703,7 @@ export const EngineeringModule: React.FC = () => {
                 preset={activeVehicle.vehicleType}
                 heightClass="h-[370px]"
                 title={`${activeVehicle.name} · CAD / GLB`}
+                accentColor={activeColor}
               />
             </div>
 

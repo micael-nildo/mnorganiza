@@ -360,10 +360,10 @@ export type VehicleType = 'rc_plane' | 'car' | 'rocket' | 'satellite' | 'moto';
 
 export const DEFAULT_VEHICLE_COLORS: Record<VehicleType, string> = {
   rc_plane: '#EF4444',
-  car: '#F59E0B',
+  car: '#DB2777',
   rocket: '#8B5CF6',
   satellite: '#06B6D4',
-  moto: '#10B981',
+  moto: '#8B4513',
 };
 
 export interface EngineeringPhase {

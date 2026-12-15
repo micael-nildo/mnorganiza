@@ -134,11 +134,16 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     'Satélite CubeSat': 'Satélite',
   };
 
+  const replaceEstudosNotionLink = (url?: string) =>
+    url === 'https://www.notion.so/mn-organiza/estudos-fsrs' ? 'link' : url;
+
   merged.tasks = merged.tasks.map((t) => ({
     ...t,
     pillar: t.pillar === 'Empreender' ? 'Gestão' : t.pillar,
     subtopic: LEGACY_SUBTOPIC_MAP[t.subtopic] || t.subtopic,
     assigneeName: LEGACY_MEMBER_MAP[t.assigneeName] || t.assigneeName,
+    folderUrl: replaceEstudosNotionLink(t.folderUrl),
+    extraLinks: t.extraLinks?.map((l) => ({ ...l, url: replaceEstudosNotionLink(l.url) || l.url })),
   }));
   const taskById = new Map(merged.tasks.map((t) => [t.id, t]));
   const existingSubIds = new Set(merged.subtasks.map((s) => s.id));
@@ -162,6 +167,7 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
       endTime,
       dueDate: endDate || s.dueDate,
       dueTime: endTime || s.dueTime,
+      folderUrl: replaceEstudosNotionLink(s.folderUrl),
       assigneeName: LEGACY_MEMBER_MAP[s.assigneeName] || s.assigneeName,
     };
   });
@@ -181,10 +187,17 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     else if (name === 'Foguete Mojave Sphinx (Ref. Half Cat Rocketry)') name = 'Foguete';
     else if (name === 'Satélite CubeSat 1U / 3U' || name === 'Satélite CubeSat') name = 'Satélite';
     else if (name === 'Moto Protótipo Chassi Treliça' || name === 'Moto Protótipo') name = 'Moto';
+    let color = v.color || DEFAULT_VEHICLE_COLORS[v.vehicleType] || '#EF4444';
+    if (v.id === 'veh-car' && (color.toUpperCase() === '#F59E0B' || color.toUpperCase() === '#2563EB')) {
+      color = DEFAULT_VEHICLE_COLORS.car;
+    }
+    if (v.id === 'veh-moto' && (color.toUpperCase() === '#10B981' || color.toUpperCase() === '#EA580C')) {
+      color = DEFAULT_VEHICLE_COLORS.moto;
+    }
     return {
       ...v,
       name,
-      color: v.color || DEFAULT_VEHICLE_COLORS[v.vehicleType] || '#EF4444',
+      color,
     };
   });
   merged.transactions = merged.transactions.map((tx) => ({

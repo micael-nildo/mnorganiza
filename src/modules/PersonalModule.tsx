@@ -6,8 +6,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -34,6 +32,7 @@ import { GENERATED_IMAGES } from '../data/seedData';
 import { calcMifflinGet } from '../utils/engineeringCalc';
 import { Viewer3D } from '../components/Viewer3D';
 import { EmptyModuleState } from '../components/EmptyModuleState';
+import { PersonalFinancePanel } from '../components/PersonalFinancePanel';
 import type { MealItem, WorkoutSession } from '../types/platform';
 
 type PersonalTab = 'okrs' | 'financas' | 'alimentacao' | 'treino' | 'casa3d';
@@ -117,14 +116,6 @@ export const PersonalModule: React.FC = () => {
     ],
     [mealTotals, getMacros],
   );
-
-  const projection12m = useMemo(() => {
-    const monthlySave = (profile.monthlyIncome * profile.investPct) / 100;
-    return Array.from({ length: 12 }, (_, i) => ({
-      mes: `M${i + 1}`,
-      reserva: Math.round(profile.emergencyReserveCurrent + monthlySave * (i + 1)),
-    }));
-  }, [profile.emergencyReserveCurrent, profile.monthlyIncome, profile.investPct]);
 
   const overloadChart = useMemo(() => {
     return activeWorkspace.workouts
@@ -224,7 +215,7 @@ export const PersonalModule: React.FC = () => {
             Planejamento Pessoal e Rotina
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            OKRs, Regra 50/30/20, Alimentação Mifflin-St Jeor, Treino Progressivo e Casa 3D
+            OKRs, Gestão Financeira (Orçamento, Custos e Receitas), Alimentação Mifflin-St Jeor, Treino Progressivo e Casa 3D
           </p>
         </div>
 
@@ -232,7 +223,7 @@ export const PersonalModule: React.FC = () => {
           {(
             [
               ['okrs', '1. OKRs'],
-              ['financas', '2. Finanças 50/30/20'],
+              ['financas', '2. Finanças & Orçamento'],
               ['alimentacao', '3. Alimentação'],
               ['treino', '4. Exercício Físico'],
               ['casa3d', '5. Projeto Casa 3D'],
@@ -355,95 +346,8 @@ export const PersonalModule: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: FINANÇAS PESSOAIS 50/30/20 */}
-      {tab === 'financas' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-            <h2 className="font-display font-semibold text-base">Regra 50/30/20 Editável & Reserva</h2>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block font-medium mb-1">Renda Mensal (R$)</label>
-                <input
-                  type="number"
-                  value={profile.monthlyIncome}
-                  onChange={(e) =>
-                    updateWorkspace((ws) => ({
-                      ...ws,
-                      personalProfile: { ...ws.personalProfile, monthlyIncome: Number(e.target.value) },
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-medium mb-1">Reserva Atual (R$)</label>
-                <input
-                  type="number"
-                  value={profile.emergencyReserveCurrent}
-                  onChange={(e) =>
-                    updateWorkspace((ws) => ({
-                      ...ws,
-                      personalProfile: { ...ws.personalProfile, emergencyReserveCurrent: Number(e.target.value) },
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 text-xs">
-              {(
-                [
-                  ['needsPct', 'Necessidades %'],
-                  ['wantsPct', 'Desejos %'],
-                  ['investPct', 'Investimentos %'],
-                ] as const
-              ).map(([field, label]) => (
-                <div key={field}>
-                  <label className="block font-medium mb-1">{label}</label>
-                  <input
-                    type="number"
-                    value={profile[field]}
-                    onChange={(e) =>
-                      updateWorkspace((ws) => ({
-                        ...ws,
-                        personalProfile: { ...ws.personalProfile, [field]: Number(e.target.value) },
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                  />
-                  <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
-                    R$ {Math.round((profile.monthlyIncome * profile[field]) / 100).toLocaleString('pt-BR')}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs flex items-center justify-between">
-              <span>Meta Reserva ({profile.emergencyReserveMonthsTarget} meses de custo essencial)</span>
-              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                R$ {Math.round(((profile.monthlyIncome * profile.needsPct) / 100) * profile.emergencyReserveMonthsTarget).toLocaleString('pt-BR')}
-              </span>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <h2 className="font-display font-semibold text-base mb-1">Projeção de Acúmulo da Reserva (12 Meses)</h2>
-            <p className="text-xs text-slate-500 mb-4">Baseada nos aportes mensais definidos ({profile.investPct}% da renda)</p>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={projection12m}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} />
-                  <XAxis dataKey="mes" tick={{ fontSize: 11 }} stroke="#64748b" />
-                  <YAxis tick={{ fontSize: 11 }} stroke="#64748b" />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="reserva" name="Saldo Projetado (R$)" stroke="#059669" strokeWidth={2.5} dot={{ r: 3 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* TAB 2: FINANÇAS, ORÇAMENTO, CUSTOS & RECEITAS */}
+      {tab === 'financas' && <PersonalFinancePanel />}
 
       {/* TAB 3: ALIMENTAÇÃO & MEAL PREP */}
       {tab === 'alimentacao' && (

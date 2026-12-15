@@ -23,8 +23,10 @@ import {
   Image as ImageIcon,
   Languages,
   Layers,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   PenTool,
   Play,
   Plus,
@@ -258,6 +260,7 @@ export const StudyModule: React.FC = () => {
   // ENEM Essay quick editor
   const [essayTheme, setEssayTheme] = useState('Impactos da engenharia sustentável na mobilidade urbana');
   const [essayScores, setEssayScores] = useState({ c1: 180, c2: 200, c3: 180, c4: 180, c5: 200 });
+  const [reviewExpanded, setReviewExpanded] = useState(false);
 
   // Exam timer + mistake form (create + edit)
   const [timerRunning, setTimerRunning] = useState(false);
@@ -724,15 +727,24 @@ export const StudyModule: React.FC = () => {
     setCreatingCard(true);
   };
 
-  // Keyboard shortcuts during FSRS review (Space reveals, 1-4 rates)
+  // Keyboard shortcuts during FSRS review (Space reveals, 1-4 rates, F toggles expanded, Esc collapses)
   useEffect(() => {
-    if (tab !== 'fsrs' || creatingCard || !currentCard) return;
+    if (tab !== 'fsrs') return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && reviewExpanded) {
+        e.preventDefault();
+        setReviewExpanded(false);
+        return;
+      }
+      if (creatingCard || !currentCard) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'Space') {
         e.preventDefault();
         setRevealed(true);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setReviewExpanded((v) => !v);
       } else if (revealed && ['1', '2', '3', '4'].includes(e.key)) {
         e.preventDefault();
         handleRateCard(Number(e.key) as FsrsRating);
@@ -1213,37 +1225,82 @@ export const StudyModule: React.FC = () => {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 space-y-4">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Brain className="w-4 h-4 text-indigo-600" />
-                    <h2 className="font-display font-semibold text-base">
-                      {creatingCard
-                        ? editingCardId
-                          ? 'Editar Flashcard Multimídia & LaTeX'
-                          : 'Criar Novo Flashcard Multimídia & LaTeX'
-                        : 'Sessão de Revisão FSRS'}
-                    </h2>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs">
-                    <label className="flex items-center gap-1.5">
-                      <span className="text-slate-500">Retenção Alvo:</span>
-                      <input
-                        type="range"
-                        min={80}
-                        max={95}
-                        value={Math.round(activeWorkspace.targetRetention * 100)}
-                        onChange={(e) =>
-                          updateWorkspace((ws) => ({ ...ws, targetRetention: Number(e.target.value) / 100 }))
+              <div
+                className={
+                  reviewExpanded
+                    ? 'fixed inset-0 z-50 bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-sm overflow-y-auto p-4 sm:p-8 flex items-start sm:items-center justify-center'
+                    : ''
+                }
+                role={reviewExpanded ? 'dialog' : undefined}
+                aria-modal={reviewExpanded ? true : undefined}
+                aria-label={reviewExpanded ? 'Sessão de Revisão FSRS Expandida' : undefined}
+              >
+                <div
+                  className={
+                    reviewExpanded
+                      ? 'w-full max-w-4xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-2xl space-y-5'
+                      : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4'
+                  }
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Brain className="w-4 h-4 text-indigo-600" />
+                      <h2 className="font-display font-semibold text-base">
+                        {creatingCard
+                          ? editingCardId
+                            ? 'Editar Flashcard Multimídia & LaTeX'
+                            : 'Criar Novo Flashcard Multimídia & LaTeX'
+                          : 'Sessão de Revisão FSRS'}
+                      </h2>
+                    </div>
+                    <div className="flex items-center flex-wrap gap-2.5 text-xs">
+                      <label className="flex items-center gap-1.5">
+                        <span className="text-slate-500">Retenção Alvo:</span>
+                        <input
+                          type="range"
+                          min={80}
+                          max={95}
+                          value={Math.round(activeWorkspace.targetRetention * 100)}
+                          onChange={(e) =>
+                            updateWorkspace((ws) => ({ ...ws, targetRetention: Number(e.target.value) / 100 }))
+                          }
+                          className="w-20 accent-indigo-600"
+                        />
+                        <span className="font-mono font-semibold tabular-nums">
+                          {Math.round(activeWorkspace.targetRetention * 100)}%
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setReviewExpanded((v) => !v)}
+                        aria-label={
+                          reviewExpanded ? 'Recolher tela da sessão de revisão' : 'Expandir tela da sessão de revisão'
                         }
-                        className="w-20 accent-indigo-600"
-                      />
-                      <span className="font-mono font-semibold tabular-nums">
-                        {Math.round(activeWorkspace.targetRetention * 100)}%
-                      </span>
-                    </label>
+                        title={reviewExpanded ? 'Recolher tela (Esc ou F)' : 'Expandir tela (Atalho: F)'}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                          reviewExpanded
+                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                            : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {reviewExpanded ? (
+                          <>
+                            <Minimize2 className="w-3.5 h-3.5" /> Recolher Tela
+                          </>
+                        ) : (
+                          <>
+                            <Maximize2 className="w-3.5 h-3.5" /> Expandir Tela
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                  {reviewExpanded && !creatingCard && (
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                      <span>Modo Foco Expandido ativo</span>
+                      <span className="font-mono">Atalhos: Espaço (revelar) · 1–4 (avaliar) · F / Esc (recolher)</span>
+                    </div>
+                  )}
 
                 {creatingCard ? (
                   <form
@@ -2035,6 +2092,7 @@ export const StudyModule: React.FC = () => {
                     </p>
                   </div>
                 )}
+                </div>
               </div>
             </div>
 

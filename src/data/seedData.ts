@@ -164,7 +164,7 @@ export function buildSeedTasks(): TaskItem[] {
 
   const folderSamples = [
     'https://drive.google.com/drive/folders/mn-planejamento-2027',
-    'https://www.notion.so/mn-organiza/estudos-fsrs',
+    'link',
     'https://drive.google.com/drive/folders/mn-gestao-negocios',
     'https://www.figma.com/file/mn-artes-portfolio',
     'https://github.com/micaelnildo/mn-engenharia-veiculos',
@@ -567,7 +567,7 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
       vehicleType: 'car',
       name: 'Carro',
       subtitle: 'Chassi Tubular 4130 · FSG/FSAE · CV / EV / DV',
-      color: '#F59E0B',
+      color: '#DB2777',
       specs: {
         category: 'EV',
         massKg: 215,
@@ -649,7 +649,7 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
       vehicleType: 'moto',
       name: 'Moto',
       subtitle: 'Rake 24° · Trail 98mm · FEA 1,4g · TIG/CNC',
-      color: '#10B981',
+      color: '#8B4513',
       specs: {
         rakeDeg: 24,
         tireRadiusMm: 310,
