@@ -85,8 +85,8 @@ export function buildSeedChapters(): ChapterItem[] {
     { id: 'ch-5-1', parentId: 'ch-5', code: '5.1', title: 'Aeronave RC (XFLR5 → Voo Inaugural)', pillar: 'Engenharia', color: '#EF4444', orderIndex: 21, isTemplateSeed: true },
     { id: 'ch-5-2', parentId: 'ch-5', code: '5.2', title: 'Carro (CV/EV/DV)', pillar: 'Engenharia', color: '#EF4444', orderIndex: 22, isTemplateSeed: true },
     { id: 'ch-5-3', parentId: 'ch-5', code: '5.3', title: 'Foguete (N2O/Álcool)', pillar: 'Engenharia', color: '#EF4444', orderIndex: 23, isTemplateSeed: true },
-    { id: 'ch-5-4', parentId: 'ch-5', code: '5.4', title: 'Satélite CubeSat 1U/3U (CDS Cal Poly)', pillar: 'Engenharia', color: '#EF4444', orderIndex: 24, isTemplateSeed: true },
-    { id: 'ch-5-5', parentId: 'ch-5', code: '5.5', title: 'Moto (Geometria, TIG/CNC e Dinamômetro)', pillar: 'Engenharia', color: '#EF4444', orderIndex: 25, isTemplateSeed: true },
+    { id: 'ch-5-4', parentId: 'ch-5', code: '5.4', title: 'Satélite (CDS Cal Poly)', pillar: 'Engenharia', color: '#06B6D4', orderIndex: 24, isTemplateSeed: true },
+    { id: 'ch-5-5', parentId: 'ch-5', code: '5.5', title: 'Moto (Geometria, TIG/CNC e Dinamômetro)', pillar: 'Engenharia', color: '#10B981', orderIndex: 25, isTemplateSeed: true },
 
     { id: 'ch-6', parentId: null, code: '06', title: 'Equipe', pillar: 'Equipe', color: '#06B6D4', orderIndex: 26, isTemplateSeed: true },
     { id: 'ch-6-1', parentId: 'ch-6', code: '6.1', title: 'Organizações e Cargos de Micael', pillar: 'Equipe', color: '#06B6D4', orderIndex: 27, isTemplateSeed: true },
@@ -155,8 +155,8 @@ export function buildSeedTasks(): TaskItem[] {
     ['5.3.1', 'Engenharia', 'Foguete', 'Especificação do Foguete (N2O/Álcool, O/F=2.1, OpenRocket)', '2027-02-10', '2027-05-05', '16:00', '18:30', 'Em andamento', 50, 'Titular', 'IMG-5.3', ''],
     ['5.3.2', 'Engenharia', 'Foguete', 'Usinagem HCR-5100, Limpeza Oxygen-Clean e Teste Hidrostático 1.5x', '2027-05-06', '2027-08-15', '16:00', '19:00', 'Não iniciado', 15, 'Nome 4', 'IMG-5.3B', '5.3.1'],
     ['5.3.3', 'Engenharia', 'Foguete', 'Portões Cold Flow → Hot Fire 250 lbf → Lançamento Oficial', '2027-08-16', '2027-11-10', '08:00', '12:00', 'Não iniciado', 0, 'Titular', 'VID-5.3', '5.3.2'],
-    ['5.4.1', 'Engenharia', 'Satélite CubeSat', 'Mass/Power/Link Budgets (CDS Cal Poly) e Simulação NASA GMAT', '2027-03-01', '2027-06-15', '19:00', '21:00', 'Em andamento', 35, 'Nome 6', 'IMG-5.4', ''],
-    ['5.4.2', 'Engenharia', 'Satélite CubeSat', 'Integração PCBs PC/104, FlatSat, TVAC e Estação SatNOGS', '2027-06-16', '2027-10-30', '19:00', '21:30', 'Não iniciado', 5, 'Nome 6', 'VID-5.4', '5.4.1'],
+    ['5.4.1', 'Engenharia', 'Satélite', 'Mass/Power/Link Budgets (CDS Cal Poly) e Simulação NASA GMAT', '2027-03-01', '2027-06-15', '19:00', '21:00', 'Em andamento', 35, 'Nome 6', 'IMG-5.4', ''],
+    ['5.4.2', 'Engenharia', 'Satélite', 'Integração PCBs PC/104, FlatSat, TVAC e Estação SatNOGS', '2027-06-16', '2027-10-30', '19:00', '21:30', 'Não iniciado', 5, 'Nome 6', 'VID-5.4', '5.4.1'],
     ['5.5.1', 'Engenharia', 'Moto', 'Geometria (Rake 24°, Trail 98mm) e Casos de Carga FEA 1.4g', '2027-04-01', '2027-07-20', '14:00', '16:30', 'Não iniciado', 20, 'Nome 5', 'IMG-5.5', ''],
     ['5.5.2', 'Engenharia', 'Moto', 'Gabarito TIG/CNC, Acerto de Sag 30% e Curvas em Dinamômetro', '2027-07-21', '2027-12-15', '14:00', '17:00', 'Não iniciado', 0, 'Nome 4', 'VID-5.5', '5.5.1'],
     ['5.5.3', 'Engenharia', 'Encerramento 2027', 'Dossiê Final de Engenharia, Auditoria de Custos BOM e Retrospectiva', '2027-12-16', '2027-12-31', '09:00', '13:00', 'Não iniciado', 0, 'Titular', 'VID-5.5F', '5.5.2'],
@@ -540,6 +540,7 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
       vehicleType: 'rc_plane',
       name: 'Aeronave RC — Asa Alta Experimental',
       subtitle: 'Balsa/Carbono · 3S LiPo · Validação XFLR5',
+      color: '#EF4444',
       imageUrl: GENERATED_IMAGES.aeronave,
       specs: {
         wingspanCm: 140,
@@ -566,6 +567,7 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
       vehicleType: 'car',
       name: 'Carro',
       subtitle: 'Chassi Tubular 4130 · FSG/FSAE · CV / EV / DV',
+      color: '#F59E0B',
       specs: {
         category: 'EV',
         massKg: 215,
@@ -590,6 +592,7 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
       vehicleType: 'rocket',
       name: 'Foguete',
       subtitle: '4" × 96" · N2O / Álcool · O/F = 2,1 · 250 lbf · 5.000 Ns',
+      color: '#8B5CF6',
       imageUrl: GENERATED_IMAGES.foguete,
       specs: {
         diameterIn: 4,
@@ -614,8 +617,9 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
     {
       id: 'veh-sat',
       vehicleType: 'satellite',
-      name: 'Satélite CubeSat 1U / 3U',
+      name: 'Satélite',
       subtitle: 'CDS Cal Poly · PC/104 · NASA GMAT · Estação SatNOGS',
+      color: '#06B6D4',
       specs: {
         unitsU: 1,
         structMassG: 250,
@@ -643,8 +647,9 @@ export function buildSeedVehicles(): EngineeringVehicle[] {
     {
       id: 'veh-moto',
       vehicleType: 'moto',
-      name: 'Moto Protótipo Chassi Treliça',
+      name: 'Moto',
       subtitle: 'Rake 24° · Trail 98mm · FEA 1,4g · TIG/CNC',
+      color: '#10B981',
       specs: {
         rakeDeg: 24,
         tireRadiusMm: 310,

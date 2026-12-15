@@ -42,10 +42,10 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import { PILLAR_ICON_MAP, PillarModal } from './PillarModal';
 import { FolderLinkButton } from './FolderLinkButton';
-import { getNextAlarmCountdown } from '../utils/mnLogic';
+import { getNextAlarmCountdown, normalizeModuleOrder } from '../utils/mnLogic';
 import type { AlarmItem, ModuleKey, PillarDefinition } from '../types/platform';
 
-const NAV_ITEMS: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+export const NAV_ITEMS: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'dashboard', label: 'Painel Principal', icon: LayoutDashboard },
   { key: 'cronograma', label: 'Cronograma & Kanban', icon: CalendarRange },
   { key: 'mapa_mental', label: 'Mapa Mental', icon: Network },
@@ -57,7 +57,7 @@ const NAV_ITEMS: Array<{ key: ModuleKey; label: string; icon: React.ComponentTyp
   { key: 'orcamento', label: 'Orçamento & BOM', icon: Wallet },
   { key: 'conteudo', label: 'Conteúdo Social', icon: Film },
   { key: 'portfolio', label: 'Artes & Portfólio 3D', icon: BookOpen },
-  { key: 'engenharia', label: 'Engenharia (5 Veículos)', icon: Cpu },
+  { key: 'engenharia', label: 'Engenharia & Veículos', icon: Cpu },
   { key: 'equipe', label: 'Equipe & Micael', icon: Users },
   { key: 'curriculo', label: 'Currículo (Micael)', icon: FileText },
   { key: 'configuracoes', label: 'Configurações', icon: Settings },
@@ -248,6 +248,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     () => activeWorkspace.flashcards.filter((c) => c.nextReviewAt <= todayIso).length,
     [activeWorkspace.flashcards],
   );
+
+  const orderedNavItems = useMemo(() => {
+    const order = normalizeModuleOrder(activeWorkspace.moduleOrder);
+    const byKey = new Map(NAV_ITEMS.map((item) => [item.key, item]));
+    return order.map((k) => byKey.get(k)!).filter(Boolean);
+  }, [activeWorkspace.moduleOrder]);
 
   const activeNav = NAV_ITEMS.find((i) => i.key === activeModule) || NAV_ITEMS[0];
 
@@ -540,7 +546,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               Módulos
             </div>
           )}
-          {NAV_ITEMS.map((item) => {
+          {orderedNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeModule === item.key;
             return (

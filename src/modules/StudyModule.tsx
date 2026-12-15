@@ -14,6 +14,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Download,
   Edit3,
   Film,
   FolderOpen,
@@ -46,10 +47,17 @@ import {
   type FsrsRating,
 } from '../utils/fsrs';
 import { calcExamScore } from '../utils/engineeringCalc';
+import {
+  deriveFlashcardDecks,
+  exportCardsToCsv,
+  exportDecksToJson,
+  parseImportedDecksAndCards,
+} from '../utils/mnLogic';
 import { MathText } from '../components/MathText';
 import { MathKeyboard } from '../components/MathKeyboard';
 import { EmptyModuleState } from '../components/EmptyModuleState';
 import { FolderLinkButton } from '../components/FolderLinkButton';
+import { StudyMetricsPanel } from '../components/StudyMetricsPanel';
 import { GENERATED_IMAGES } from '../data/seedData';
 import type {
   CardType,
@@ -58,6 +66,7 @@ import type {
   ExamAttempt,
   ExternalCourse,
   Flashcard,
+  FlashcardDeck,
   MediaPlaybackMode,
   MistakeLog,
   MistakeRootCause,
@@ -69,9 +78,10 @@ import type {
   WatchedLesson,
 } from '../types/platform';
 
-type StudyTab = 'fsrs' | 'resumos' | 'editais' | 'erros';
+type StudyTab = 'fsrs' | 'resumos' | 'editais' | 'erros' | 'metricas';
 type DeckFilter = 'all' | 'english_all' | 'listening' | 'speaking' | 'reading' | 'writing' | 'other';
 const TODAY_ISO = '2026-12-15';
+const DECK_COLOR_SWATCHES = ['#6366F1', '#0EA5E9', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444', '#06B6D4', '#EC4899'];
 
 const EMPTY_CHECKLIST: StudyChecklist = {
   aula: false,
@@ -129,9 +139,21 @@ export const StudyModule: React.FC = () => {
   const { activeWorkspace, updateWorkspace, importModuleTemplate } = usePlatform();
   const [tab, setTab] = useState<StudyTab>('fsrs');
 
-  // FSRS Review State
+  // FSRS Review & Deck Management State
   const [revealed, setRevealed] = useState(false);
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('all');
+  const [selectedDeckName, setSelectedDeckName] = useState<string>('');
+  const [showDeckForm, setShowDeckForm] = useState(false);
+  const [editingDeckId, setEditingDeckId] = useState<string | null>(null);
+  const [deckOriginalName, setDeckOriginalName] = useState<string>('');
+  const [deckFormName, setDeckFormName] = useState('');
+  const [deckFormDesc, setDeckFormDesc] = useState('');
+  const [deckFormColor, setDeckFormColor] = useState('#6366F1');
+  const [deckFormCategory, setDeckFormCategory] = useState('Geral');
+  const [deckFormError, setDeckFormError] = useState('');
+  const [deckIoFeedback, setDeckIoFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const deckImportInputRef = useRef<HTMLInputElement | null>(null);
+
   const [creatingCard, setCreatingCard] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardType, setCardType] = useState<CardType>('basic');
@@ -265,14 +287,190 @@ export const StudyModule: React.FC = () => {
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
+  const allDecks: FlashcardDeck[] = useMemo(
+    () => deriveFlashcardDecks(activeWorkspace.flashcards, activeWorkspace.flashcardDecks),
+    [activeWorkspace.flashcards, activeWorkspace.flashcardDecks],
+  );
+
+  const openCreateDeck = () => {
+    setEditingDeckId(null);
+    setDeckOriginalName('');
+    setDeckFormName('');
+    setDeckFormDesc('');
+    setDeckFormColor(DECK_COLOR_SWATCHES[allDecks.length % DECK_COLOR_SWATCHES.length]);
+    setDeckFormCategory('Exatas / Editais');
+    setDeckFormError('');
+    setShowDeckForm(true);
+  };
+
+  const openEditDeck = (deck: FlashcardDeck) => {
+    setEditingDeckId(deck.id);
+    setDeckOriginalName(deck.name);
+    setDeckFormName(deck.name);
+    setDeckFormDesc(deck.description || '');
+    setDeckFormColor(deck.colorHex || '#6366F1');
+    setDeckFormCategory(deck.category || 'Geral');
+    setDeckFormError('');
+    setShowDeckForm(true);
+  };
+
+  const handleSaveDeck = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = deckFormName.trim();
+    if (!clean) {
+      setDeckFormError('Informe o nome do baralho.');
+      return;
+    }
+    const duplicate = allDecks.some(
+      (d) => d.name.toLowerCase() === clean.toLowerCase() && d.id !== editingDeckId,
+    );
+    if (duplicate) {
+      setDeckFormError('Já existe um baralho com este nome.');
+      return;
+    }
+
+    if (editingDeckId) {
+      updateWorkspace(
+        (ws) => {
+          const baseDecks = deriveFlashcardDecks(ws.flashcards, ws.flashcardDecks);
+          return {
+            ...ws,
+            flashcardDecks: baseDecks.map((d) =>
+              d.id === editingDeckId
+                ? {
+                    ...d,
+                    name: clean,
+                    description: deckFormDesc.trim(),
+                    colorHex: deckFormColor,
+                    category: deckFormCategory.trim() || 'Geral',
+                  }
+                : d,
+            ),
+            flashcards: ws.flashcards.map((c) =>
+              c.deckName === deckOriginalName ? { ...c, deckName: clean } : c,
+            ),
+          };
+        },
+        `Baralho "${clean}" atualizado.`,
+      );
+      if (selectedDeckName === deckOriginalName) setSelectedDeckName(clean);
+      if (cardDeck === deckOriginalName) setCardDeck(clean);
+    } else {
+      const created: FlashcardDeck = {
+        id: `deck-${Date.now()}`,
+        name: clean,
+        description: deckFormDesc.trim(),
+        colorHex: deckFormColor,
+        category: deckFormCategory.trim() || 'Geral',
+        createdAt: TODAY_ISO,
+      };
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          flashcardDecks: [...deriveFlashcardDecks(ws.flashcards, ws.flashcardDecks), created],
+        }),
+        `Baralho "${clean}" criado.`,
+      );
+      setSelectedDeckName(clean);
+      setCardDeck(clean);
+    }
+
+    setShowDeckForm(false);
+    setEditingDeckId(null);
+    setDeckFormError('');
+  };
+
+  const handleDeleteDeck = (deck: FlashcardDeck) => {
+    const count = activeWorkspace.flashcards.filter((c) => c.deckName === deck.name).length;
+    updateWorkspace(
+      (ws) => ({
+        ...ws,
+        flashcardDecks: deriveFlashcardDecks(ws.flashcards, ws.flashcardDecks).filter(
+          (d) => d.id !== deck.id,
+        ),
+        flashcards: ws.flashcards.filter((c) => c.deckName !== deck.name),
+      }),
+      `Baralho "${deck.name}" excluído (${count} cartões removidos).`,
+    );
+    if (selectedDeckName === deck.name) setSelectedDeckName('');
+  };
+
+  const triggerDownloadFile = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportDecksJson = () => {
+    const json = exportDecksToJson(allDecks, activeWorkspace.flashcards, selectedDeckName || undefined);
+    const slug = selectedDeckName ? selectedDeckName.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'todos';
+    triggerDownloadFile(json, `baralhos-mn-${slug}.json`, 'application/json;charset=utf-8;');
+    setDeckIoFeedback({
+      type: 'ok',
+      text: selectedDeckName
+        ? `Baralho "${selectedDeckName}" exportado em JSON.`
+        : `Todos os ${allDecks.length} baralhos e ${activeWorkspace.flashcards.length} cartões exportados em JSON.`,
+    });
+  };
+
+  const handleExportCardsCsv = () => {
+    const cards = selectedDeckName
+      ? activeWorkspace.flashcards.filter((c) => c.deckName === selectedDeckName)
+      : filteredCards;
+    const csv = exportCardsToCsv(cards);
+    const slug = selectedDeckName ? selectedDeckName.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'cartoes';
+    triggerDownloadFile(csv, `flashcards-mn-${slug}.csv`, 'text/csv;charset=utf-8;');
+    setDeckIoFeedback({ type: 'ok', text: `${cards.length} cartões exportados em CSV.` });
+  };
+
+  const handleImportDecksFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const parsed = parseImportedDecksAndCards(text, file.name, TODAY_ISO);
+      if (parsed.error) {
+        setDeckIoFeedback({ type: 'err', text: parsed.error });
+        return;
+      }
+      updateWorkspace(
+        (ws) => {
+          const existingDecks = deriveFlashcardDecks(ws.flashcards, ws.flashcardDecks);
+          const mergedDecks = deriveFlashcardDecks(
+            [...parsed.flashcards, ...ws.flashcards],
+            [...existingDecks, ...parsed.decks],
+          );
+          return {
+            ...ws,
+            flashcardDecks: mergedDecks,
+            flashcards: [...parsed.flashcards, ...ws.flashcards],
+          };
+        },
+        `Importados ${parsed.decks.length} baralho(s) e ${parsed.flashcards.length} cartão(ões).`,
+      );
+      setDeckIoFeedback({
+        type: 'ok',
+        text: `Importação concluída: ${parsed.decks.length} baralho(s) e ${parsed.flashcards.length} cartão(ões) adicionados.`,
+      });
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
   const filteredCards = useMemo(() => {
     return activeWorkspace.flashcards.filter((c) => {
+      if (selectedDeckName && c.deckName !== selectedDeckName) return false;
       if (deckFilter === 'all') return true;
       if (deckFilter === 'english_all') return Boolean(c.englishSkill) || c.deckName.toLowerCase().includes('inglês');
       if (deckFilter === 'other') return !c.englishSkill && !c.deckName.toLowerCase().includes('inglês');
       return c.englishSkill === deckFilter;
     });
-  }, [activeWorkspace.flashcards, deckFilter]);
+  }, [activeWorkspace.flashcards, deckFilter, selectedDeckName]);
 
   const dueCards = useMemo(
     () => filteredCards.filter((c) => c.nextReviewAt <= TODAY_ISO),
@@ -718,6 +916,7 @@ export const StudyModule: React.FC = () => {
               ['resumos', 'Resumos & Grafo'],
               ['editais', 'Editais, Uni & Cursos'],
               ['erros', 'Simulados & Erros'],
+              ['metricas', 'Gráficos & Métricas'],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -779,6 +978,7 @@ export const StudyModule: React.FC = () => {
                   resetCardForm();
                 } else {
                   resetCardForm();
+                  if (selectedDeckName) setCardDeck(selectedDeckName);
                   setCreatingCard(true);
                 }
               }}
@@ -786,6 +986,229 @@ export const StudyModule: React.FC = () => {
             >
               <Plus className="w-3.5 h-3.5" /> {creatingCard ? 'Voltar à Revisão' : 'Novo Card (Mídia & LaTeX)'}
             </button>
+          </div>
+
+          {/* Baralhos Manager + Import/Export Baralhos e Cartões */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-600" />
+                <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-white">
+                  Baralhos ({allDecks.length}) · Importar & Exportar
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={openCreateDeck}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Novo Baralho
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportDecksJson}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Exportar JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCardsCsv}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Exportar CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deckImportInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-950/70 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Importar (JSON/CSV)
+                </button>
+                <input
+                  ref={deckImportInputRef}
+                  type="file"
+                  accept=".json,.csv,application/json,text/csv"
+                  onChange={handleImportDecksFile}
+                  className="hidden"
+                  aria-label="Importar arquivo de baralhos e cartões"
+                />
+              </div>
+            </div>
+
+            {deckIoFeedback && (
+              <div
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs border ${
+                  deckIoFeedback.type === 'ok'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+                }`}
+              >
+                <span>{deckIoFeedback.text}</span>
+                <button type="button" onClick={() => setDeckIoFeedback(null)} aria-label="Fechar aviso">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {showDeckForm && (
+              <form
+                onSubmit={handleSaveDeck}
+                className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 space-y-3 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+                    {editingDeckId ? `Editando Baralho "${deckOriginalName}"` : 'Criar Novo Baralho'}
+                  </span>
+                  {deckFormError && <span className="text-red-600 font-medium">{deckFormError}</span>}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-medium mb-1">Nome do Baralho *</label>
+                    <input
+                      type="text"
+                      value={deckFormName}
+                      onChange={(e) => setDeckFormName(e.target.value)}
+                      placeholder="Ex.: ITA · Eletromagnetismo"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium mb-1">Categoria</label>
+                    <input
+                      type="text"
+                      value={deckFormCategory}
+                      onChange={(e) => setDeckFormCategory(e.target.value)}
+                      placeholder="Ex.: ITA, Inglês, Concurso"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium mb-1">Cor do Baralho</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        aria-label="Cor do baralho"
+                        value={deckFormColor}
+                        onChange={(e) => setDeckFormColor(e.target.value)}
+                        className="w-8 h-8 rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {DECK_COLOR_SWATCHES.slice(0, 5).map((sw) => (
+                          <button
+                            key={sw}
+                            type="button"
+                            onClick={() => setDeckFormColor(sw)}
+                            aria-label={`Cor ${sw}`}
+                            className={`w-4 h-4 rounded-full border ${
+                              deckFormColor === sw ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'
+                            }`}
+                            style={{ backgroundColor: sw }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="text"
+                    value={deckFormDesc}
+                    onChange={(e) => setDeckFormDesc(e.target.value)}
+                    placeholder="Descrição ou objetivo deste baralho (opcional)"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDeckForm(false);
+                        setEditingDeckId(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+                    >
+                      <Check className="w-3.5 h-3.5" /> {editingDeckId ? 'Salvar Baralho' : 'Criar Baralho'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {/* Deck Selector Chips */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDeckName('');
+                  setRevealed(false);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                  selectedDeckName === ''
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+                }`}
+              >
+                Todos ({activeWorkspace.flashcards.length})
+              </button>
+              {allDecks.map((deck) => {
+                const cards = activeWorkspace.flashcards.filter((c) => c.deckName === deck.name);
+                const due = cards.filter((c) => c.nextReviewAt <= TODAY_ISO).length;
+                const active = selectedDeckName === deck.name;
+                return (
+                  <div
+                    key={deck.id}
+                    className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg border text-xs transition-colors ${
+                      active
+                        ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-600 text-indigo-900 dark:text-indigo-100'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedDeckName(active ? '' : deck.name);
+                        setRevealed(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 font-medium cursor-pointer"
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: deck.colorHex }}
+                      />
+                      <span>{deck.name}</span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        ({cards.length} · {due} hj)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditDeck(deck)}
+                      aria-label={`Editar baralho ${deck.name}`}
+                      title="Editar baralho"
+                      className="p-1 rounded text-slate-400 hover:text-indigo-600 cursor-pointer"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDeck(deck)}
+                      aria-label={`Excluir baralho ${deck.name}`}
+                      title="Excluir baralho"
+                      className="p-1 rounded text-slate-400 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -921,10 +1344,16 @@ export const StudyModule: React.FC = () => {
                         <label className="block font-medium mb-1">Baralho</label>
                         <input
                           type="text"
+                          list="study-decks-datalist"
                           value={cardDeck}
                           onChange={(e) => setCardDeck(e.target.value)}
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                         />
+                        <datalist id="study-decks-datalist">
+                          {allDecks.map((d) => (
+                            <option key={d.id} value={d.name} />
+                          ))}
+                        </datalist>
                       </div>
                       <div>
                         <label className="block font-medium mb-1">Habilidade de Inglês (Opcional)</label>
@@ -3674,6 +4103,9 @@ export const StudyModule: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* SUBTAB 5: GRÁFICOS & MÉTRICAS */}
+      {tab === 'metricas' && <StudyMetricsPanel workspace={activeWorkspace} todayIso={TODAY_ISO} />}
     </div>
   );
 };

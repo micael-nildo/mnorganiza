@@ -177,21 +177,24 @@ export const DashboardModule: React.FC = () => {
     const vehName = (type: string, fallback: string) =>
       activeWorkspace.vehicles.find((v) => v.vehicleType === type)?.name.split('—')[0].split('(')[0].trim() || fallback;
 
+    const vehColor = (type: string) =>
+      activeWorkspace.vehicles.find((v) => v.vehicleType === type)?.color || getPillarHex('Engenharia', activeWorkspace.pillars);
+
     const rcName = vehName('rc_plane', 'Aeronave RC');
     const carName = vehName('car', 'Carro');
     const rocketName = vehName('rocket', 'Foguete');
-    const satName = vehName('satellite', 'Satélite CubeSat');
-    const motoName = vehName('moto', 'Moto Protótipo');
+    const satName = vehName('satellite', 'Satélite');
+    const motoName = vehName('moto', 'Moto');
 
     const groups = [
       { label: 'Casa 3D', filters: ['Casa 3D'], color: getPillarHex('Planejamento', activeWorkspace.pillars) },
       { label: 'Gestão & Negócios', filters: ['Gestão'], color: getPillarHex('Gestão', activeWorkspace.pillars) },
       { label: 'Artes & Jogos', filters: ['Artes'], color: getPillarHex('Artes', activeWorkspace.pillars) },
-      { label: rcName, filters: [rcName, 'Aeronave RC'], color: getPillarHex('Engenharia', activeWorkspace.pillars) },
-      { label: carName, filters: [carName, 'Carro', 'Carro F1/FS'], color: getPillarHex('Engenharia', activeWorkspace.pillars) },
-      { label: rocketName, filters: [rocketName, 'Foguete', 'Foguete Mojave'], color: getPillarHex('Engenharia', activeWorkspace.pillars) },
-      { label: satName, filters: [satName, 'Satélite CubeSat'], color: getPillarHex('Engenharia', activeWorkspace.pillars) },
-      { label: motoName, filters: [motoName, 'Moto'], color: getPillarHex('Engenharia', activeWorkspace.pillars) },
+      { label: rcName, filters: [rcName, 'Aeronave RC'], color: vehColor('rc_plane') },
+      { label: carName, filters: [carName, 'Carro', 'Carro F1/FS'], color: vehColor('car') },
+      { label: rocketName, filters: [rocketName, 'Foguete', 'Foguete Mojave'], color: vehColor('rocket') },
+      { label: satName, filters: [satName, 'Satélite', 'Satélite CubeSat'], color: vehColor('satellite') },
+      { label: motoName, filters: [motoName, 'Moto'], color: vehColor('moto') },
     ];
     return groups.map((g) => {
       const matched = activeWorkspace.tasks.filter(

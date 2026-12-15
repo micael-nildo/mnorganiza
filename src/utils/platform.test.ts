@@ -205,6 +205,7 @@ import {
   getNextAlarmCountdown,
   calcProductFinancials,
   calcMicaelWeeklyCommitment,
+  filterSubtasks,
 } from './mnLogic';
 
 test('MN v2.0 logic: folder providers, subtask auto-progress, Gantt cascade, bulk alarms, products & Micael hours', () => {
@@ -312,3 +313,284 @@ test('MN v2.0 logic: folder providers, subtask auto-progress, Gantt cascade, bul
   assert.equal(comm.totalHours, 52);
   assert.equal(comm.overloaded, true);
 });
+
+test('filterSubtasks filters by search, status, assignee, pillar, taskId and date range', () => {
+  const tasks = new Map([
+    [
+      't1',
+      {
+        id: 't1',
+        eapCode: '5.1',
+        pillar: 'Engenharia' as const,
+        subtopic: 'Aeronave RC',
+        title: 'Projeto Aerodinâmico',
+        description: '',
+        startDate: '2027-01-01',
+        endDate: '2027-02-01',
+        startTime: '08:00',
+        endTime: '10:00',
+        status: 'Em andamento' as const,
+        progress: 50,
+        assigneeName: 'Micael Nildo',
+        deliverableCode: '',
+        dependencyCode: '',
+        tags: [],
+      },
+    ],
+    [
+      't2',
+      {
+        id: 't2',
+        eapCode: '2.1',
+        pillar: 'Estudo' as const,
+        subtopic: 'ITA',
+        title: 'Simulado Física',
+        description: '',
+        startDate: '2027-03-01',
+        endDate: '2027-03-10',
+        startTime: '14:00',
+        endTime: '17:00',
+        status: 'Não iniciado' as const,
+        progress: 0,
+        assigneeName: 'Nome 1',
+        deliverableCode: '',
+        dependencyCode: '',
+        tags: [],
+      },
+    ],
+  ]);
+
+  const subs = [
+    {
+      id: 's1',
+      taskId: 't1',
+      title: 'Simulação XFLR5 da asa',
+      isCompleted: true,
+      assigneeName: 'Micael Nildo',
+      startDate: '2027-01-05',
+      endDate: '2027-01-12',
+      startTime: '08:00',
+      endTime: '10:00',
+      orderIndex: 0,
+    },
+    {
+      id: 's2',
+      taskId: 't1',
+      title: 'Corte laser das nervuras',
+      isCompleted: false,
+      assigneeName: 'Nome 1',
+      startDate: '2027-01-15',
+      endDate: '2027-01-25',
+      startTime: '14:00',
+      endTime: '17:00',
+      orderIndex: 1,
+    },
+    {
+      id: 's3',
+      taskId: 't2',
+      title: 'Resolver prova ITA 2024',
+      isCompleted: false,
+      assigneeName: 'Micael Nildo',
+      startDate: '2027-03-02',
+      endDate: '2027-03-05',
+      startTime: '14:00',
+      endTime: '17:00',
+      orderIndex: 0,
+    },
+  ];
+
+  assert.equal(filterSubtasks(subs, tasks, {}).length, 3);
+  assert.deepEqual(
+    filterSubtasks(subs, tasks, { status: 'completed' }).map((s) => s.id),
+    ['s1'],
+  );
+  assert.deepEqual(
+    filterSubtasks(subs, tasks, { status: 'pending', assignee: 'Nome 1' }).map((s) => s.id),
+    ['s2'],
+  );
+  assert.deepEqual(
+    filterSubtasks(subs, tasks, { pillar: 'Engenharia', search: 'nervuras' }).map((s) => s.id),
+    ['s2'],
+  );
+  assert.deepEqual(
+    filterSubtasks(subs, tasks, { search: 'ITA' }).map((s) => s.id),
+    ['s3'],
+  );
+  assert.deepEqual(
+    filterSubtasks(subs, tasks, { taskId: 't1', dateFrom: '2027-01-14', dateTo: '2027-01-31' }).map((s) => s.id),
+    ['s2'],
+  );
+});
+
+import {
+  normalizeModuleOrder,
+  deriveFlashcardDecks,
+  exportDecksToJson,
+  exportCardsToCsv,
+  parseImportedDecksAndCards,
+  exportTasksToJson,
+  parseImportedTasks,
+  applyGlobalTextReplace,
+  buildVehicleThreeMonthSchedule,
+  buildAnimationOneMonthSchedule,
+} from './mnLogic';
+import { createEmptyWorkspace } from '../data/seedData';
+
+test('normalizeModuleOrder preserves custom order, deduplicates, and appends missing modules', () => {
+  const custom = normalizeModuleOrder(['configuracoes', 'estudos', 'configuracoes', 'engenharia']);
+  assert.equal(custom[0], 'configuracoes');
+  assert.equal(custom[1], 'estudos');
+  assert.equal(custom[2], 'engenharia');
+  assert.equal(custom.length, 15);
+  assert.equal(new Set(custom).size, 15);
+});
+
+test('Flashcard decks & cards JSON/CSV export and import roundtrip cleanly', () => {
+  const cards = [
+    {
+      id: 'fc-1',
+      deckName: 'ITA · Física',
+      cardType: 'latex' as const,
+      frontText: 'Qual a lei de Gauss?',
+      backText: '$$\\Phi = q/\\varepsilon_0$$',
+      fsrsStability: 2,
+      fsrsDifficulty: 5,
+      reps: 1,
+      lapses: 0,
+      nextReviewAt: '2026-12-15',
+      lastReviewAt: '',
+    },
+  ];
+  const decks = deriveFlashcardDecks(cards, [{ id: 'd1', name: 'ITA · Física', colorHex: '#6366F1', description: 'Física ITA' }]);
+  assert.equal(decks.length, 1);
+
+  const json = exportDecksToJson(decks, cards);
+  const impJson = parseImportedDecksAndCards(json, 'baralhos.json');
+  assert.equal(impJson.error, undefined);
+  assert.equal(impJson.decks.length, 1);
+  assert.equal(impJson.flashcards.length, 1);
+  assert.equal(impJson.flashcards[0].deckName, 'ITA · Física');
+
+  const csv = exportCardsToCsv(cards);
+  const impCsv = parseImportedDecksAndCards(csv, 'cartoes.csv');
+  assert.equal(impCsv.error, undefined);
+  assert.equal(impCsv.flashcards.length, 1);
+  assert.equal(impCsv.flashcards[0].frontText, 'Qual a lei de Gauss?');
+});
+
+test('Schedule tasks JSON and CSV export/import preserve tasks and linked subtasks', () => {
+  const tasks = [
+    {
+      id: 't-orig-1',
+      eapCode: '5.1',
+      pillar: 'Engenharia',
+      subtopic: 'Satélite',
+      title: 'Integração FlatSat',
+      description: 'Bancada',
+      startDate: '2027-04-01',
+      endDate: '2027-04-15',
+      startTime: '19:00',
+      endTime: '21:00',
+      status: 'Em andamento' as const,
+      progress: 40,
+      assigneeName: 'Micael Nildo',
+      deliverableCode: 'SAT-1',
+      dependencyCode: '',
+      tags: [],
+    },
+  ];
+  const subs = [
+    {
+      id: 's-orig-1',
+      taskId: 't-orig-1',
+      title: 'Testar barramento I2C',
+      isCompleted: true,
+      assigneeName: 'Micael Nildo',
+      startDate: '2027-04-02',
+      endDate: '2027-04-05',
+      startTime: '19:00',
+      endTime: '20:30',
+      orderIndex: 0,
+    },
+  ];
+
+  const json = exportTasksToJson(tasks, subs);
+  const impJson = parseImportedTasks(json, 'cronograma.json');
+  assert.equal(impJson.error, undefined);
+  assert.equal(impJson.tasks.length, 1);
+  assert.equal(impJson.subtasks.length, 1);
+  assert.equal(impJson.subtasks[0].taskId, impJson.tasks[0].id);
+
+  const csv = 'EAP,Pilar,Subtópico,Título,Início,Fim,Hora Início,Hora Fim,Status,Progresso %,Responsável\n1.1,Planejamento,Rotina,"Revisão Semanal, Domingo",2027-01-03,2027-01-03,18:00,19:00,Em andamento,50,Micael Nildo';
+  const impCsv = parseImportedTasks(csv, 'tarefas.csv');
+  assert.equal(impCsv.error, undefined);
+  assert.equal(impCsv.tasks.length, 1);
+  assert.equal(impCsv.tasks[0].title, 'Revisão Semanal, Domingo');
+});
+
+test('applyGlobalTextReplace replaces text across selected pages and counts matches accurately', () => {
+  const ws = createEmptyWorkspace();
+  ws.tasks = [
+    {
+      id: 't1',
+      eapCode: '1.1',
+      pillar: 'Engenharia',
+      subtopic: 'Satélite',
+      title: 'Protótipo Alpha',
+      description: '',
+      startDate: '2027-01-01',
+      endDate: '2027-01-10',
+      startTime: '08:00',
+      endTime: '10:00',
+      status: 'Não iniciado',
+      progress: 0,
+      assigneeName: 'Micael Nildo',
+      deliverableCode: '',
+      dependencyCode: '',
+      tags: [],
+    },
+  ];
+  ws.alarms = [
+    {
+      id: 'a1',
+      label: 'Revisar Alpha',
+      timeHhmm: '08:00',
+      repeatDays: [1],
+      isEnabled: true,
+      soundId: 'chime',
+      volume: 80,
+      snoozeMin: 5,
+      pillarId: 'pillar-engenharia',
+      tags: [],
+    },
+  ];
+
+  const res = applyGlobalTextReplace(ws, 'Alpha', 'Beta', new Set(['cronograma', 'alarmes']), false);
+  assert.equal(res.totalReplacements, 2);
+  assert.equal(res.byPage.cronograma, 1);
+  assert.equal(res.byPage.alarmes, 1);
+  assert.equal(res.workspace.tasks[0].title, 'Protótipo Beta');
+  assert.equal(res.workspace.alarms[0].label, 'Revisar Beta');
+});
+
+test('buildVehicleThreeMonthSchedule builds 90-day 6-phase 12-subtask plan and buildAnimationOneMonthSchedule builds 30-day 4-week 12-subtask plan', () => {
+  const vehPlan = buildVehicleThreeMonthSchedule(
+    { id: 'veh-sat', vehicleType: 'satellite', name: 'Satélite' },
+    '2027-04-01',
+    '5.4',
+  );
+  assert.equal(vehPlan.tasks.length, 6);
+  assert.equal(vehPlan.subtasks.length, 12);
+  assert.equal(vehPlan.tasks[0].startDate, '2027-04-01');
+  assert.equal(vehPlan.tasks[5].endDate, '2027-06-29'); // 90 days inclusive (0..89)
+  assert.equal(calcDurationDays(vehPlan.tasks[0].startDate, vehPlan.tasks[5].endDate), 90);
+
+  const animPlan = buildAnimationOneMonthSchedule('2027-01-04');
+  assert.equal(animPlan.tasks.length, 4);
+  assert.equal(animPlan.subtasks.length, 12);
+  assert.equal(animPlan.tasks[0].startDate, '2027-01-04');
+  assert.equal(animPlan.tasks[3].endDate, '2027-02-02'); // 30 days inclusive (0..29)
+  assert.equal(calcDurationDays(animPlan.tasks[0].startDate, animPlan.tasks[3].endDate), 30);
+});
+
+

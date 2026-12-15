@@ -11,16 +11,24 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowUpRight,
+  Check,
+  Edit3,
   FolderOpen,
   GripVertical,
   Link2,
   Plus,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { FolderLinkButton } from './FolderLinkButton';
-import { calcSubtaskProgress, getEffectiveTaskProgress } from '../utils/mnLogic';
+import {
+  calcSubtaskProgress,
+  filterSubtasks,
+  getEffectiveTaskProgress,
+  type SubtaskStatusFilter,
+} from '../utils/mnLogic';
 import type { PillarName, SubtaskItem, TaskDependency, TaskExtraLink, TaskItem, TaskStatus } from '../types/platform';
 
 const STATUSES: TaskStatus[] = ['Backlog', 'Não iniciado', 'Em andamento', 'Em revisão', 'Concluído'];
@@ -28,124 +36,254 @@ const STATUSES: TaskStatus[] = ['Backlog', 'Não iniciado', 'Em andamento', 'Em 
 const SortableSubtaskRow: React.FC<{
   sub: SubtaskItem;
   teamNames: string[];
+  disableDrag?: boolean;
   onToggle: () => void;
-  onPatch: (patch: Partial<SubtaskItem>) => void;
+  onSaveEdit: (patch: Partial<SubtaskItem>) => void;
   onPromote: () => void;
   onDelete: () => void;
-}> = ({ sub, teamNames, onToggle, onPatch, onPromote, onDelete }) => {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: sub.id });
+}> = ({ sub, teamNames, disableDrag, onToggle, onSaveEdit, onPromote, onDelete }) => {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
+    id: sub.id,
+    disabled: disableDrag,
+  });
   const style = { transform: CSS.Transform.toString(transform), transition };
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState(sub.title);
+  const [editStartDate, setEditStartDate] = useState(sub.startDate || '');
+  const [editEndDate, setEditEndDate] = useState(sub.endDate || sub.dueDate || '');
+  const [editStartTime, setEditStartTime] = useState(sub.startTime || '');
+  const [editEndTime, setEditEndTime] = useState(sub.endTime || sub.dueTime || '');
+  const [editAssignee, setEditAssignee] = useState(sub.assigneeName || 'Micael Nildo');
+  const [editFolderUrl, setEditFolderUrl] = useState(sub.folderUrl || '');
+  const [editError, setEditError] = useState('');
+
+  const openEdit = () => {
+    setEditTitle(sub.title);
+    setEditStartDate(sub.startDate || '');
+    setEditEndDate(sub.endDate || sub.dueDate || '');
+    setEditStartTime(sub.startTime || '');
+    setEditEndTime(sub.endTime || sub.dueTime || '');
+    setEditAssignee(sub.assigneeName || 'Micael Nildo');
+    setEditFolderUrl(sub.folderUrl || '');
+    setEditError('');
+    setIsEditing(true);
+  };
+
+  const commitEdit = () => {
+    const trimmed = editTitle.trim();
+    if (!trimmed) {
+      setEditError('Informe o título da subtarefa.');
+      return;
+    }
+    if (editStartDate && editEndDate && editEndDate < editStartDate) {
+      setEditError('A data fim deve ser igual ou posterior à data início.');
+      return;
+    }
+    onSaveEdit({
+      title: trimmed,
+      startDate: editStartDate,
+      endDate: editEndDate,
+      dueDate: editEndDate,
+      startTime: editStartTime,
+      endTime: editEndTime,
+      dueTime: editEndTime,
+      assigneeName: editAssignee,
+      folderUrl: editFolderUrl.trim(),
+    });
+    setEditError('');
+    setIsEditing(false);
+  };
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2.5 space-y-2"
+      className={`rounded-lg border p-2.5 space-y-2 transition-colors ${
+        isEditing
+          ? 'border-indigo-400 dark:border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30'
+          : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+      }`}
     >
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
-          aria-label={`Reordenar subtarefa ${sub.title}`}
-          className="text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0"
-        >
-          <GripVertical className="w-3.5 h-3.5" />
-        </button>
-        <input
-          type="checkbox"
-          checked={sub.isCompleted}
-          onChange={onToggle}
-          className="rounded border-slate-300 shrink-0"
-        />
-        <input
-          type="text"
-          value={sub.title}
-          onChange={(e) => onPatch({ title: e.target.value })}
-          className={`flex-1 bg-transparent text-xs outline-none ${
-            sub.isCompleted ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-100 font-medium'
-          }`}
-        />
-        <button
-          type="button"
-          onClick={onPromote}
-          title="Converter em Tarefa Principal"
-          className="px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800 text-[10px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 whitespace-nowrap"
-        >
-          <ArrowUpRight className="w-3 h-3 inline mr-0.5" />
-          Promover
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          aria-label={`Excluir subtarefa ${sub.title}`}
-          className="text-slate-400 hover:text-red-600 shrink-0"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pl-6 text-[11px]">
-        <div>
-          <label className="block text-[10px] text-slate-500 mb-0.5">Data início</label>
-          <input
-            type="date"
-            aria-label="Data início subtarefa"
-            value={sub.startDate || ''}
-            onChange={(e) => onPatch({ startDate: e.target.value })}
-            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-          />
+      {!isEditing ? (
+        <>
+          <div className="flex items-start gap-2">
+            {!disableDrag && (
+              <button
+                type="button"
+                {...attributes}
+                {...listeners}
+                aria-label={`Reordenar subtarefa ${sub.title}`}
+                className="mt-0.5 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0"
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <input
+              type="checkbox"
+              checked={sub.isCompleted}
+              onChange={onToggle}
+              aria-label={`Concluir subtarefa ${sub.title}`}
+              className="mt-0.5 rounded border-slate-300 shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <div
+                className={`text-xs break-words ${
+                  sub.isCompleted ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100 font-medium'
+                }`}
+              >
+                {sub.title}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                <span className="font-mono">
+                  {sub.startDate || '—'} → {sub.endDate || sub.dueDate || '—'}
+                </span>
+                <span className="font-mono">
+                  {sub.startTime || '—'}–{sub.endTime || sub.dueTime || '—'}
+                </span>
+                <span>{sub.assigneeName}</span>
+                {sub.folderUrl && <FolderLinkButton url={sub.folderUrl} compact />}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={openEdit}
+                aria-label={`Editar subtarefa ${sub.title}`}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-medium text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-600"
+              >
+                <Edit3 className="w-3 h-3" />
+                Editar
+              </button>
+              <button
+                type="button"
+                onClick={onPromote}
+                title="Converter em Tarefa Principal"
+                className="px-1.5 py-1 rounded border border-indigo-200 dark:border-indigo-800 text-[10px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 whitespace-nowrap"
+              >
+                <ArrowUpRight className="w-3 h-3 inline mr-0.5" />
+                Promover
+              </button>
+              <button
+                type="button"
+                onClick={onDelete}
+                aria-label={`Excluir subtarefa ${sub.title}`}
+                className="p-1 text-slate-400 hover:text-red-600"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="space-y-2.5 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-indigo-700 dark:text-indigo-300">Editando subtarefa</span>
+            {editError && <span className="text-red-600 font-medium">{editError}</span>}
+          </div>
+          <div>
+            <label className="block text-[10px] text-slate-500 mb-0.5">Título da subtarefa *</label>
+            <input
+              type="text"
+              aria-label="Editar título da subtarefa"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitEdit();
+                }
+              }}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Data início</label>
+              <input
+                type="date"
+                aria-label="Editar data início subtarefa"
+                value={editStartDate}
+                onChange={(e) => setEditStartDate(e.target.value)}
+                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Data fim</label>
+              <input
+                type="date"
+                aria-label="Editar data fim subtarefa"
+                value={editEndDate}
+                onChange={(e) => setEditEndDate(e.target.value)}
+                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Hora início</label>
+              <input
+                type="time"
+                aria-label="Editar hora início subtarefa"
+                value={editStartTime}
+                onChange={(e) => setEditStartTime(e.target.value)}
+                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Hora fim</label>
+              <input
+                type="time"
+                aria-label="Editar hora fim subtarefa"
+                value={editEndTime}
+                onChange={(e) => setEditEndTime(e.target.value)}
+                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Responsável</label>
+              <select
+                aria-label="Editar responsável subtarefa"
+                value={editAssignee}
+                onChange={(e) => setEditAssignee(e.target.value)}
+                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              >
+                {teamNames.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Link da pasta</label>
+              <input
+                type="url"
+                aria-label="Editar link pasta subtarefa"
+                value={editFolderUrl}
+                onChange={(e) => setEditFolderUrl(e.target.value)}
+                placeholder="https://drive.google.com/..."
+                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={commitEdit}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+            >
+              <Check className="w-3 h-3" />
+              Salvar subtarefa
+            </button>
+          </div>
         </div>
-        <div>
-          <label className="block text-[10px] text-slate-500 mb-0.5">Data fim</label>
-          <input
-            type="date"
-            aria-label="Data fim subtarefa"
-            value={sub.endDate || sub.dueDate || ''}
-            onChange={(e) => onPatch({ endDate: e.target.value, dueDate: e.target.value })}
-            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-          />
-        </div>
-        <div>
-          <label className="block text-[10px] text-slate-500 mb-0.5">Hora início</label>
-          <input
-            type="time"
-            aria-label="Hora início subtarefa"
-            value={sub.startTime || ''}
-            onChange={(e) => onPatch({ startTime: e.target.value })}
-            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-          />
-        </div>
-        <div>
-          <label className="block text-[10px] text-slate-500 mb-0.5">Hora fim</label>
-          <input
-            type="time"
-            aria-label="Hora fim subtarefa"
-            value={sub.endTime || sub.dueTime || ''}
-            onChange={(e) => onPatch({ endTime: e.target.value, dueTime: e.target.value })}
-            className="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2 pl-6 text-[11px]">
-        <select
-          aria-label="Responsável subtarefa"
-          value={sub.assigneeName}
-          onChange={(e) => onPatch({ assigneeName: e.target.value })}
-          className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-        >
-          {teamNames.map((n) => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </select>
-        <input
-          type="url"
-          aria-label="Link pasta subtarefa"
-          value={sub.folderUrl || ''}
-          onChange={(e) => onPatch({ folderUrl: e.target.value })}
-          placeholder="Link pasta..."
-          className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-        />
-      </div>
+      )}
     </div>
   );
 };
@@ -165,6 +303,9 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({ open, task, 
   const [newSubEndDate, setNewSubEndDate] = useState('');
   const [newSubStartTime, setNewSubStartTime] = useState('08:00');
   const [newSubEndTime, setNewSubEndTime] = useState('10:00');
+  const [subSearch, setSubSearch] = useState('');
+  const [subStatusFilter, setSubStatusFilter] = useState<SubtaskStatusFilter>('all');
+  const [subAssigneeFilter, setSubAssigneeFilter] = useState('Todos');
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [newLinkUrl, setNewLinkUrl] = useState('');
   const [newDepTargetId, setNewDepTargetId] = useState('');
@@ -176,6 +317,9 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({ open, task, 
     setNewSubEndDate(task?.endDate || '');
     setNewSubStartTime(task?.startTime || '08:00');
     setNewSubEndTime(task?.endTime || '10:00');
+    setSubSearch('');
+    setSubStatusFilter('all');
+    setSubAssigneeFilter('Todos');
     setFormError('');
   }, [task]);
 
@@ -191,6 +335,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({ open, task, 
     return Array.from(new Set(names));
   }, [activeWorkspace.teamMembers]);
 
+  const tasksById = useMemo(
+    () => new Map(activeWorkspace.tasks.map((t) => [t.id, t])),
+    [activeWorkspace.tasks],
+  );
+
   const taskSubtasks = useMemo(
     () =>
       draft?.id
@@ -199,6 +348,18 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({ open, task, 
             .sort((a, b) => a.orderIndex - b.orderIndex)
         : [],
     [activeWorkspace.subtasks, draft?.id],
+  );
+
+  const hasSubFilters = Boolean(subSearch.trim() || subStatusFilter !== 'all' || subAssigneeFilter !== 'Todos');
+
+  const filteredTaskSubtasks = useMemo(
+    () =>
+      filterSubtasks(taskSubtasks, tasksById, {
+        search: subSearch,
+        status: subStatusFilter,
+        assignee: subAssigneeFilter,
+      }),
+    [taskSubtasks, tasksById, subSearch, subStatusFilter, subAssigneeFilter],
   );
 
   if (!open || !draft) return null;
@@ -667,37 +828,98 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({ open, task, 
                 </div>
               </div>
 
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSubtaskDragEnd}>
-                <SortableContext items={taskSubtasks.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-                  <div className="space-y-2">
-                    {taskSubtasks.map((sub) => (
-                      <SortableSubtaskRow
-                        key={sub.id}
-                        sub={sub}
-                        teamNames={teamNames}
-                        onToggle={() =>
-                          updateWorkspace((ws) => ({
-                            ...ws,
-                            subtasks: ws.subtasks.map((x) =>
-                              x.id === sub.id ? { ...x, isCompleted: !x.isCompleted } : x,
-                            ),
-                          }))
-                        }
-                        onPatch={(patch) =>
-                          updateWorkspace((ws) => ({
-                            ...ws,
-                            subtasks: ws.subtasks.map((x) => (x.id === sub.id ? { ...x, ...patch } : x)),
-                          }))
-                        }
-                        onPromote={() => handlePromoteSubtask(sub)}
-                        onDelete={() =>
-                          updateWorkspace(
-                            (ws) => ({ ...ws, subtasks: ws.subtasks.filter((x) => x.id !== sub.id) }),
-                            'Subtarefa removida.',
-                          )
-                        }
-                      />
+              {/* Filter Subtasks Bar */}
+              {taskSubtasks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-[11px]">
+                  <div className="relative flex-1 min-w-[140px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      aria-label="Filtrar subtarefas da tarefa"
+                      value={subSearch}
+                      onChange={(e) => setSubSearch(e.target.value)}
+                      placeholder="Filtrar subtarefas..."
+                      className="w-full pl-8 pr-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                  <select
+                    aria-label="Filtrar status das subtarefas"
+                    value={subStatusFilter}
+                    onChange={(e) => setSubStatusFilter(e.target.value as SubtaskStatusFilter)}
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    <option value="all">Todas ({taskSubtasks.length})</option>
+                    <option value="pending">Pendentes ({taskSubtasks.filter((s) => !s.isCompleted).length})</option>
+                    <option value="completed">Concluídas ({taskSubtasks.filter((s) => s.isCompleted).length})</option>
+                  </select>
+                  <select
+                    aria-label="Filtrar responsável das subtarefas"
+                    value={subAssigneeFilter}
+                    onChange={(e) => setSubAssigneeFilter(e.target.value)}
+                    className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    <option value="Todos">Todos responsáveis</option>
+                    {teamNames.map((n) => (
+                      <option key={n} value={n}>{n}</option>
                     ))}
+                  </select>
+                  {hasSubFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubSearch('');
+                        setSubStatusFilter('all');
+                        setSubAssigneeFilter('Todos');
+                      }}
+                      className="px-2 py-1 rounded-md text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSubtaskDragEnd}>
+                <SortableContext items={filteredTaskSubtasks.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+                  <div className="space-y-2">
+                    {filteredTaskSubtasks.length === 0 && taskSubtasks.length > 0 ? (
+                      <div className="text-center py-4 text-xs text-slate-400">
+                        Nenhuma subtarefa encontrada com os filtros atuais.
+                      </div>
+                    ) : (
+                      filteredTaskSubtasks.map((sub) => (
+                        <SortableSubtaskRow
+                          key={sub.id}
+                          sub={sub}
+                          teamNames={teamNames}
+                          disableDrag={hasSubFilters}
+                          onToggle={() =>
+                            updateWorkspace((ws) => ({
+                              ...ws,
+                              subtasks: ws.subtasks.map((x) =>
+                                x.id === sub.id ? { ...x, isCompleted: !x.isCompleted } : x,
+                              ),
+                            }))
+                          }
+                          onSaveEdit={(patch) =>
+                            updateWorkspace(
+                              (ws) => ({
+                                ...ws,
+                                subtasks: ws.subtasks.map((x) => (x.id === sub.id ? { ...x, ...patch } : x)),
+                              }),
+                              `Subtarefa "${patch.title || sub.title}" atualizada.`,
+                            )
+                          }
+                          onPromote={() => handlePromoteSubtask(sub)}
+                          onDelete={() =>
+                            updateWorkspace(
+                              (ws) => ({ ...ws, subtasks: ws.subtasks.filter((x) => x.id !== sub.id) }),
+                              'Subtarefa removida.',
+                            )
+                          }
+                        />
+                      ))
+                    )}
                   </div>
                 </SortableContext>
               </DndContext>

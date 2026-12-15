@@ -37,7 +37,19 @@ import {
   createEmptyWorkspace,
   createSeededWorkspace,
 } from '../data/seedData';
-import { DEFAULT_KANBAN_COLUMNS, DEFAULT_PILLARS, type ModuleKey, type WorkspaceData } from '../types/platform';
+import {
+  DEFAULT_KANBAN_COLUMNS,
+  DEFAULT_PILLARS,
+  DEFAULT_VEHICLE_COLORS,
+  type ModuleKey,
+  type WorkspaceData,
+} from '../types/platform';
+import {
+  buildAnimationOneMonthSchedule,
+  buildVehicleThreeMonthSchedule,
+  deriveFlashcardDecks,
+  normalizeModuleOrder,
+} from '../utils/mnLogic';
 
 const STORAGE_KEY = 'mn_organiza_local_workspaces_v2';
 const THEME_KEY = 'mn_organiza_theme_v2';
@@ -119,6 +131,7 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
   const LEGACY_SUBTOPIC_MAP: Record<string, string> = {
     'Carro F1/FS': 'Carro',
     'Foguete Mojave': 'Foguete',
+    'Satélite CubeSat': 'Satélite',
   };
 
   merged.tasks = merged.tasks.map((t) => ({
@@ -163,10 +176,21 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     };
   });
   merged.vehicles = merged.vehicles.map((v) => {
-    if (v.name === 'Carro Formula Student / F1 Concept') return { ...v, name: 'Carro' };
-    if (v.name === 'Foguete Mojave Sphinx (Ref. Half Cat Rocketry)') return { ...v, name: 'Foguete' };
-    return v;
+    let name = v.name;
+    if (name === 'Carro Formula Student / F1 Concept') name = 'Carro';
+    else if (name === 'Foguete Mojave Sphinx (Ref. Half Cat Rocketry)') name = 'Foguete';
+    else if (name === 'Satélite CubeSat 1U / 3U' || name === 'Satélite CubeSat') name = 'Satélite';
+    else if (name === 'Moto Protótipo Chassi Treliça' || name === 'Moto Protótipo') name = 'Moto';
+    return {
+      ...v,
+      name,
+      color: v.color || DEFAULT_VEHICLE_COLORS[v.vehicleType] || '#EF4444',
+    };
   });
+  merged.transactions = merged.transactions.map((tx) => ({
+    ...tx,
+    costCenter: tx.costCenter === 'Satélite CubeSat' ? 'Satélite' : tx.costCenter,
+  }));
   merged.organizations = merged.organizations.map((o) => {
     if (o.name === 'Equipe Foguetemodelismo Mojave') return { ...o, name: 'Equipe Foguete' };
     if (o.name === 'Equipe Formula Student / F1 Concept') return { ...o, name: 'Equipe Carro' };
@@ -176,8 +200,64 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     let next = c.pillar === 'Empreender' ? { ...c, pillar: 'Gestão', title: c.title === 'Empreender' ? 'Gestão' : c.title } : c;
     if (next.title === 'Carro F1 / Formula Student (CV/EV/DV)') next = { ...next, title: 'Carro (CV/EV/DV)' };
     if (next.title === 'Foguete Mojave Sphinx (N2O/Álcool)') next = { ...next, title: 'Foguete (N2O/Álcool)' };
+    if (next.title === 'Satélite CubeSat 1U/3U (CDS Cal Poly)') next = { ...next, title: 'Satélite (CDS Cal Poly)' };
     return next;
   });
+  merged.flashcardDecks = deriveFlashcardDecks(merged.flashcards, merged.flashcardDecks);
+  merged.moduleOrder = normalizeModuleOrder(merged.moduleOrder);
+
+  // Backfill detailed 3-month vehicle build schedules & 1-month 3D Animation schedule in seeded workspaces
+  if (merged.mode === 'seeded' && merged.tasks.length > 0) {
+    const existingTaskIds = new Set(merged.tasks.map((t) => t.id));
+    const existingSubTaskIds = new Set(merged.subtasks.map((s) => s.id));
+    const vehicleStartDates: Record<string, string> = {
+      'veh-rc': '2027-01-01',
+      'veh-car': '2027-02-01',
+      'veh-rocket': '2027-03-01',
+      'veh-sat': '2027-04-01',
+      'veh-moto': '2027-05-01',
+    };
+    const extraTasks: WorkspaceData['tasks'] = [];
+    const extraSubs: WorkspaceData['subtasks'] = [];
+
+    if (!merged.tasks.some((t) => t.id.startsWith('task-eng3m-'))) {
+      merged.vehicles.forEach((v, idx) => {
+        const start = vehicleStartDates[v.id] || '2027-01-01';
+        const gen = buildVehicleThreeMonthSchedule(v, start, `5.${idx + 1}`);
+        gen.tasks.forEach((t) => {
+          if (!existingTaskIds.has(t.id)) {
+            extraTasks.push(t);
+            existingTaskIds.add(t.id);
+          }
+        });
+        gen.subtasks.forEach((s) => {
+          if (!existingSubTaskIds.has(s.id)) {
+            extraSubs.push(s);
+            existingSubTaskIds.add(s.id);
+          }
+        });
+      });
+    }
+
+    if (!merged.tasks.some((t) => t.id.startsWith('task-art1m-'))) {
+      const animGen = buildAnimationOneMonthSchedule('2027-01-04');
+      animGen.tasks.forEach((t) => {
+        if (!existingTaskIds.has(t.id)) {
+          extraTasks.push(t);
+          existingTaskIds.add(t.id);
+        }
+      });
+      animGen.subtasks.forEach((s) => {
+        if (!existingSubTaskIds.has(s.id)) {
+          extraSubs.push(s);
+          existingSubTaskIds.add(s.id);
+        }
+      });
+    }
+
+    if (extraTasks.length > 0) merged.tasks = [...merged.tasks, ...extraTasks];
+    if (extraSubs.length > 0) merged.subtasks = [...merged.subtasks, ...extraSubs];
+  }
   // Backfill targetWeightKg, targetHeightCm, and hydration fields on personalProfile
   merged.personalProfile = {
     ...base.personalProfile,
@@ -343,8 +423,8 @@ function loadLocalWorkspaces(): WorkspaceData[] {
     // ignore corrupted local storage
   }
   return [
-    createSeededWorkspace('ws-seeded', 'MN Completo (Livro Guia)'),
-    createEmptyWorkspace('ws-empty', 'Meu Espaço MN (Do Zero)'),
+    normalizeWorkspace(createSeededWorkspace('ws-seeded', 'MN Completo (Livro Guia)')),
+    normalizeWorkspace(createEmptyWorkspace('ws-empty', 'Meu Espaço MN (Do Zero)')),
   ];
 }
 
@@ -524,7 +604,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
       const id = `ws-${Date.now()}`;
-      const ws = mode === 'empty' ? createEmptyWorkspace(id, name) : createSeededWorkspace(id, name);
+      const ws = normalizeWorkspace(
+        mode === 'empty' ? createEmptyWorkspace(id, name) : createSeededWorkspace(id, name),
+      );
       setWorkspaces((prev) => [...prev, ws]);
       setActiveWorkspaceId(ws.id);
       setShowOnboarding(false);
@@ -671,7 +753,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const startDemoMode = useCallback((mode: 'seeded' | 'empty') => {
     const local = loadLocalWorkspaces();
-    const target = local.find((w) => w.mode === mode) || (mode === 'empty' ? createEmptyWorkspace() : createSeededWorkspace());
+    const target =
+      local.find((w) => w.mode === mode) ||
+      normalizeWorkspace(mode === 'empty' ? createEmptyWorkspace() : createSeededWorkspace());
     setWorkspaces(local);
     setActiveWorkspaceId(target.id);
     setSessionMode('demo');

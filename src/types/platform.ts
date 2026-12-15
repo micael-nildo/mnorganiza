@@ -249,16 +249,19 @@ export interface BudgetTransaction {
   recurrence: 'Único' | 'Mensal' | 'Anual';
   paymentMethod: string;
   status: 'Pago' | 'Pendente' | 'Previsto';
+  fileUrl?: string;
   isTemplateSeed?: boolean;
 }
 
 export interface BomItem {
   id: string;
   vehicleType: VehicleType;
+  vehicleId?: string;
   subsystem: string;
   itemName: string;
   spec: string;
   supplierUrl: string;
+  fileUrl?: string;
   qty: number;
   unitCost: number;
   shippingTax: number;
@@ -281,6 +284,7 @@ export interface CmvRecipe {
   salePrice: number;
   category: 'Estrela' | 'Burro de Carga' | 'Quebra-Cabeça' | 'Cão';
   ingredients: CmvIngredient[];
+  fileUrl?: string;
   isTemplateSeed?: boolean;
 }
 
@@ -354,6 +358,14 @@ export interface PersonalProfile {
 
 export type VehicleType = 'rc_plane' | 'car' | 'rocket' | 'satellite' | 'moto';
 
+export const DEFAULT_VEHICLE_COLORS: Record<VehicleType, string> = {
+  rc_plane: '#EF4444',
+  car: '#F59E0B',
+  rocket: '#8B5CF6',
+  satellite: '#06B6D4',
+  moto: '#10B981',
+};
+
 export interface EngineeringPhase {
   phase: 'Definição' | 'Modelagem' | 'Simulação' | 'Compra' | 'Construção' | 'Testes';
   progress: number;
@@ -365,6 +377,8 @@ export interface EngineeringVehicle {
   vehicleType: VehicleType;
   name: string;
   subtitle: string;
+  color?: string;
+  productCategory?: string;
   imageUrl?: string;
   specs: Record<string, number | string | boolean>;
   phases: EngineeringPhase[];
@@ -575,6 +589,16 @@ export interface OcclusionBox {
   w: number;
   h: number;
   label: string;
+}
+
+export interface FlashcardDeck {
+  id: string;
+  name: string;
+  description?: string;
+  colorHex: string;
+  category?: string;
+  createdAt?: string;
+  isTemplateSeed?: boolean;
 }
 
 export interface Flashcard {
@@ -850,6 +874,7 @@ export interface WorkspaceData {
   concursosInscritos: ConcursoInscrito[];
   syllabusItems: StudySyllabusItem[];
   studyNotes: StudyNote[];
+  flashcardDecks?: FlashcardDeck[];
   flashcards: Flashcard[];
   examAttempts: ExamAttempt[];
   mistakeLogs: MistakeLog[];
@@ -860,6 +885,7 @@ export interface WorkspaceData {
   productsServices: ProductServiceItem[];
   salesOrders: SalesOrderItem[];
   curriculum: CurriculumData;
+  moduleOrder?: ModuleKey[];
 }
 
 export type ModuleKey =
@@ -878,3 +904,21 @@ export type ModuleKey =
   | 'mapa_mental'
   | 'alarmes'
   | 'configuracoes';
+
+export const DEFAULT_MODULE_ORDER: ModuleKey[] = [
+  'dashboard',
+  'cronograma',
+  'mapa_mental',
+  'planejamento',
+  'estudos',
+  'gestao',
+  'produtos',
+  'orcamento',
+  'conteudo',
+  'engenharia',
+  'equipe',
+  'curriculo',
+  'portfolio',
+  'alarmes',
+  'configuracoes',
+];

@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Box, Eye, EyeOff, Plus, Send, Share2, Trash2, X } from 'lucide-react';
+import { Box, Calendar, CheckCircle2, Clock, Edit3, Eye, EyeOff, Film, Plus, RefreshCw, Send, Share2, Trash2, X } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
 import { Viewer3D } from '../components/Viewer3D';
 import { EmptyModuleState } from '../components/EmptyModuleState';
-import type { PortfolioItem } from '../types/platform';
+import { TaskDetailDrawer } from '../components/TaskDetailDrawer';
+import { FolderLinkButton } from '../components/FolderLinkButton';
+import { buildAnimationOneMonthSchedule, getEffectiveTaskProgress } from '../utils/mnLogic';
+import type { PortfolioItem, TaskItem } from '../types/platform';
 
 const CATEGORIES = [
   'Todos',
@@ -28,12 +31,41 @@ export const PortfolioModule: React.FC = () => {
   const [leadName, setLeadName] = useState('');
   const [leadMsg, setLeadMsg] = useState('');
 
+  const [viewMode, setViewMode] = useState<'vitrine' | 'animacao_1mes'>('vitrine');
+  const [animStartDate, setAnimStartDate] = useState('2027-01-04');
+  const [editingAnimTask, setEditingAnimTask] = useState<TaskItem | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   // New portfolio item state
   const [newTitle, setNewTitle] = useState('');
   const [newCat, setNewCat] = useState('Engenharia');
   const [newSummary, setNewSummary] = useState('');
   const [newSoftwares, setNewSoftwares] = useState('Blender, Three.js');
   const [newPreset, setNewPreset] = useState<PortfolioItem['model3dPreset']>('rocket');
+
+  const animationScheduleTasks = useMemo(() => {
+    return activeWorkspace.tasks
+      .filter(
+        (t) =>
+          t.id.startsWith('task-art1m-') ||
+          (t.pillar === 'Artes' &&
+            (t.tags?.includes('cronograma-1-mes') ||
+              t.subtopic.toLowerCase().includes('animação'))),
+      )
+      .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.eapCode.localeCompare(b.eapCode));
+  }, [activeWorkspace.tasks]);
+
+  const handleGenerateOrRescheduleAnim1M = () => {
+    const gen = buildAnimationOneMonthSchedule(animStartDate || '2027-01-04');
+    updateWorkspace(
+      (ws) => ({
+        ...ws,
+        tasks: [...ws.tasks.filter((t) => !t.id.startsWith('task-art1m-')), ...gen.tasks],
+        subtasks: [...ws.subtasks.filter((s) => !s.id.startsWith('sub-art1m-')), ...gen.subtasks],
+      }),
+      `Cronograma de Modelos 3D & Animação (1 Mês / 30 dias) atualizado a partir de ${animStartDate}.`,
+    );
+  };
 
   const filtered = useMemo(() => {
     return activeWorkspace.portfolioItems.filter((p) => {
@@ -116,47 +148,231 @@ export const PortfolioModule: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPublicPreview((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap ${
-              publicPreview
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
-            }`}
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            {publicPreview ? 'Sair da Prévia Pública' : 'Visualizar Vitrine Pública'}
-          </button>
-          {!publicPreview && (
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80">
             <button
               type="button"
-              onClick={() => setCreating(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium whitespace-nowrap"
+              onClick={() => setViewMode('vitrine')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap ${
+                viewMode === 'vitrine'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" /> Novo Projeto
+              Vitrine & Portfólio
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('animacao_1mes')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap ${
+                viewMode === 'animacao_1mes'
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" /> Animação & Modelos 3D (1 Mês)
+            </button>
+          </div>
+          {viewMode === 'vitrine' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPublicPreview((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap ${
+                  publicPreview
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                }`}
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                {publicPreview ? 'Sair da Prévia Pública' : 'Visualizar Vitrine Pública'}
+              </button>
+              {!publicPreview && (
+                <button
+                  type="button"
+                  onClick={() => setCreating(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Novo Projeto
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
 
-      {/* Category Filters */}
-      <div className="flex flex-wrap gap-1.5">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setCatFilter(cat)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-              catFilter === cat
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
+      {/* ARTES: ANIMAÇÃO & MODELOS 3D — CRONOGRAMA DETALHADO DE 1 MÊS (4 SEMANAS / 30 DIAS) */}
+      {viewMode === 'animacao_1mes' && (
+        <section className="space-y-5">
+          <div className="rounded-xl border border-violet-200 dark:border-violet-800/70 bg-violet-50/50 dark:bg-violet-950/20 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                <Film className="w-3.5 h-3.5" /> Pilar Artes · Pipeline Completo de Produção 3D
+              </div>
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white mt-0.5">
+                Cronograma Detalhado: Modelos 3D & Animação em 1 Mês (30 Dias / 4 Semanas)
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                Da pré-produção e modelagem/retopologia PBR até rigging, blocking, polish, iluminação Cycles, compositing VFX e master 4K — totalmente sincronizado com Kanban, Gantt e Tabela.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2 shrink-0 text-xs">
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Início do Sprint (1 Mês)</label>
+                <input
+                  type="date"
+                  aria-label="Data início do cronograma de animação 1 mês"
+                  value={animStartDate}
+                  onChange={(e) => setAnimStartDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-900 font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleGenerateOrRescheduleAnim1M}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                {animationScheduleTasks.length > 0 ? 'Reprogramar 1 Mês' : 'Gerar Cronograma 1 Mês'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveModule('cronograma')}
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium"
+              >
+                Abrir no Gantt/Kanban →
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {animationScheduleTasks.map((task, idx) => {
+              const subs = activeWorkspace.subtasks
+                .filter((s) => s.taskId === task.id)
+                .sort((a, b) => a.orderIndex - b.orderIndex);
+              const effProgress = getEffectiveTaskProgress(task, activeWorkspace.subtasks);
+              return (
+                <div
+                  key={task.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-mono font-semibold px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300">
+                          {task.eapCode}
+                        </span>
+                        <span className="font-mono text-slate-500 flex items-center gap-1">
+                          <Calendar className="w-3 h-3" /> {task.startDate} → {task.endDate}
+                        </span>
+                        <span className="font-mono text-slate-500 flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> {task.startTime}–{task.endTime}
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white mt-1">
+                        {task.title}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">{task.description}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingAnimTask(task);
+                        setDrawerOpen(true);
+                      }}
+                      aria-label={`Editar tarefa ${task.title}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:border-violet-500 hover:text-violet-600 shrink-0"
+                    >
+                      <Edit3 className="w-3 h-3" /> Editar
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500">
+                        Responsável: <strong className="text-slate-700 dark:text-slate-200">{task.assigneeName}</strong> · Entregável: <span className="font-mono">{task.deliverableCode}</span>
+                      </span>
+                      <span className="font-mono font-bold text-violet-700 dark:text-violet-300">
+                        {effProgress}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-violet-600 rounded-full transition-all"
+                        style={{ width: `${effProgress}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    {subs.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className="flex items-start justify-between gap-2 text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-950/60"
+                      >
+                        <label className="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={sub.isCompleted}
+                            onChange={() =>
+                              updateWorkspace((ws) => ({
+                                ...ws,
+                                subtasks: ws.subtasks.map((s) =>
+                                  s.id === sub.id ? { ...s, isCompleted: !s.isCompleted } : s,
+                                ),
+                              }))
+                            }
+                            className="mt-0.5 rounded border-slate-300 accent-violet-600"
+                          />
+                          <div className="min-w-0">
+                            <div className={sub.isCompleted ? 'line-through text-slate-400' : 'font-medium text-slate-800 dark:text-slate-100'}>
+                              {sub.title}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                              <span>{sub.startDate} → {sub.endDate}</span>
+                              <span>{sub.startTime}–{sub.endTime}</span>
+                              <span className="font-sans">{sub.assigneeName}</span>
+                            </div>
+                          </div>
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+
+                  {task.folderUrl && (
+                    <div className="pt-1 flex items-center justify-between text-xs">
+                      <FolderLinkButton url={task.folderUrl} compact />
+                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-violet-500" />
+                        Semana {idx + 1} de {animationScheduleTasks.length}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {viewMode === 'vitrine' && (
+        <>
+          {/* Category Filters */}
+          <div className="flex flex-wrap gap-1.5">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCatFilter(cat)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                  catFilter === cat
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
 
       {/* Featured Interactive Before/After Spotlight if present */}
       {(() => {
@@ -375,7 +591,7 @@ export const PortfolioModule: React.FC = () => {
                     <option value="rc_plane">{activeWorkspace.vehicles.find((v) => v.vehicleType === 'rc_plane')?.name || 'Aeronave RC'}</option>
                     <option value="car">{activeWorkspace.vehicles.find((v) => v.vehicleType === 'car')?.name || 'Carro'}</option>
                     <option value="rocket">{activeWorkspace.vehicles.find((v) => v.vehicleType === 'rocket')?.name || 'Foguete'}</option>
-                    <option value="satellite">{activeWorkspace.vehicles.find((v) => v.vehicleType === 'satellite')?.name || 'Satélite CubeSat'}</option>
+                    <option value="satellite">{activeWorkspace.vehicles.find((v) => v.vehicleType === 'satellite')?.name || 'Satélite'}</option>
                     <option value="moto">{activeWorkspace.vehicles.find((v) => v.vehicleType === 'moto')?.name || 'Moto'}</option>
                   </select>
                 </div>
@@ -396,6 +612,17 @@ export const PortfolioModule: React.FC = () => {
           </div>
         </div>
       )}
+        </>
+      )}
+
+      <TaskDetailDrawer
+        open={drawerOpen}
+        task={editingAnimTask}
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingAnimTask(null);
+        }}
+      />
     </div>
   );
 };
