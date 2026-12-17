@@ -8,12 +8,14 @@ import {
   ChevronRight,
   Clock,
   Dumbbell,
+  Edit3,
   GripVertical,
   ListChecks,
   Plus,
   Trash2,
   Utensils,
 } from 'lucide-react';
+import { MealEditModal, WorkoutEditModal } from './MealWorkoutEditModals';
 import {
   getPillarHex,
   type ConcursoInscrito,
@@ -137,6 +139,8 @@ export const ScheduleDayView: React.FC<
 }) => {
   const dragRef = useRef<ScheduleDragPayload | null>(null);
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
+  const [editingMeal, setEditingMeal] = useState<MealItem | null>(null);
+  const [editingWorkout, setEditingWorkout] = useState<WorkoutSession | null>(null);
 
   // Quick-add meal state
   const [mealFood, setMealFood] = useState('');
@@ -499,14 +503,30 @@ export const ScheduleDayView: React.FC<
                         {m.foodName}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      aria-label={`Excluir refeição ${m.foodName}`}
-                      onClick={() => onDeleteMeal(m.id)}
-                      className="p-1 text-slate-400 hover:text-red-600 opacity-70 group-hover:opacity-100"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        data-testid={`btn-edit-day-meal-${m.id}`}
+                        aria-label={`Editar refeição ${m.foodName}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingMeal(m);
+                        }}
+                        className="p-1 text-slate-400 hover:text-emerald-600 opacity-80 group-hover:opacity-100 cursor-pointer"
+                        title="Editar refeição"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Excluir refeição ${m.foodName}`}
+                        onClick={() => onDeleteMeal(m.id)}
+                        className="p-1 text-slate-400 hover:text-red-600 opacity-70 group-hover:opacity-100 cursor-pointer"
+                        title="Excluir refeição"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -632,14 +652,30 @@ export const ScheduleDayView: React.FC<
                           : `${w.durationMin || w.reps} min · RPE ${w.rpe}`}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      aria-label={`Excluir treino ${w.exercise}`}
-                      onClick={() => onDeleteWorkout(w.id)}
-                      className="p-1 text-slate-400 hover:text-red-600 opacity-70 group-hover:opacity-100"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        data-testid={`btn-edit-day-workout-${w.id}`}
+                        aria-label={`Editar exercício ${w.exercise}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingWorkout(w);
+                        }}
+                        className="p-1 text-slate-400 hover:text-amber-600 opacity-80 group-hover:opacity-100 cursor-pointer"
+                        title="Editar exercício físico"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Excluir treino ${w.exercise}`}
+                        onClick={() => onDeleteWorkout(w.id)}
+                        className="p-1 text-slate-400 hover:text-red-600 opacity-70 group-hover:opacity-100 cursor-pointer"
+                        title="Excluir exercício físico"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -764,12 +800,26 @@ export const ScheduleDayView: React.FC<
                       >
                         <GripVertical className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                         <Dumbbell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <div>
+                        <button
+                          type="button"
+                          onClick={() => setEditingWorkout(w)}
+                          className="text-left hover:underline cursor-pointer"
+                          title="Clique para editar exercício"
+                        >
                           <div className="font-semibold text-amber-950 dark:text-amber-100">{w.exercise}</div>
                           <div className="text-[10px] font-mono text-amber-700 dark:text-amber-400">
                             {w.modality} · {times.startTime}–{times.endTime}
                           </div>
-                        </div>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Editar treino ${w.exercise} na linha do tempo`}
+                          onClick={() => setEditingWorkout(w)}
+                          className="p-1 text-amber-600/80 hover:text-amber-800 dark:hover:text-amber-200 cursor-pointer"
+                          title="Editar exercício"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </button>
                       </div>
                     );
                   })}
@@ -784,14 +834,28 @@ export const ScheduleDayView: React.FC<
                     >
                       <GripVertical className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <Utensils className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingMeal(m)}
+                        className="text-left hover:underline cursor-pointer"
+                        title="Clique para editar refeição"
+                      >
                         <div className="font-semibold text-emerald-950 dark:text-emerald-100">
                           {m.mealSlot}: {m.foodName}
                         </div>
                         <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
                           {getMealEffectiveTime(m)} · {calcMealKcal(m)} kcal
                         </div>
-                      </div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Editar refeição ${m.foodName} na linha do tempo`}
+                        onClick={() => setEditingMeal(m)}
+                        className="p-1 text-emerald-600/80 hover:text-emerald-800 dark:hover:text-emerald-200 cursor-pointer"
+                        title="Editar refeição"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                      </button>
                     </div>
                   ))}
 
@@ -853,6 +917,36 @@ export const ScheduleDayView: React.FC<
           })}
         </div>
       </div>
+
+      {editingMeal && (
+        <MealEditModal
+          meal={editingMeal}
+          onClose={() => setEditingMeal(null)}
+          onSave={(id, patch) => {
+            onPatchMeal(id, patch, `Refeição "${patch.foodName || editingMeal.foodName}" atualizada.`);
+            setEditingMeal(null);
+          }}
+          onDelete={(id) => {
+            onDeleteMeal(id);
+            setEditingMeal(null);
+          }}
+        />
+      )}
+
+      {editingWorkout && (
+        <WorkoutEditModal
+          workout={editingWorkout}
+          onClose={() => setEditingWorkout(null)}
+          onSave={(id, patch) => {
+            onPatchWorkout(id, patch, `Exercício "${patch.exercise || editingWorkout.exercise}" atualizado.`);
+            setEditingWorkout(null);
+          }}
+          onDelete={(id) => {
+            onDeleteWorkout(id);
+            setEditingWorkout(null);
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -878,12 +972,16 @@ export const ScheduleWeekView: React.FC<
   onOpenEditTask,
   onPatchTask,
   onPatchMeal,
+  onDeleteMeal,
   onPatchWorkout,
+  onDeleteWorkout,
   onToggleWeeklyChecklist,
   onSelectDayAndNavigate,
 }) => {
   const dragRef = useRef<ScheduleDragPayload | null>(null);
   const [dropDayIso, setDropDayIso] = useState<string | null>(null);
+  const [editingMeal, setEditingMeal] = useState<MealItem | null>(null);
+  const [editingWorkout, setEditingWorkout] = useState<WorkoutSession | null>(null);
 
   const mondayIso = useMemo(() => getMondayOfWeek(activeWeekStart), [activeWeekStart]);
   const weekDays = useMemo(() => getWeekDatesMonToSun(mondayIso), [mondayIso]);
@@ -1095,10 +1193,31 @@ export const ScheduleWeekView: React.FC<
                           <div className="text-[10px] font-mono text-amber-700 dark:text-amber-400 font-semibold truncate">
                             {times.startTime} · {w.modality}
                           </div>
-                          <div className={`text-[11px] line-clamp-2 ${done ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingWorkout(w);
+                            }}
+                            className={`text-left text-[11px] line-clamp-2 hover:underline cursor-pointer ${done ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}
+                            title="Clique para editar exercício"
+                          >
                             {w.exercise}
-                          </div>
+                          </button>
                         </div>
+                        <button
+                          type="button"
+                          data-testid={`btn-edit-week-workout-${w.id}`}
+                          aria-label={`Editar exercício ${w.exercise}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingWorkout(w);
+                          }}
+                          className="p-0.5 text-amber-600/70 hover:text-amber-800 dark:hover:text-amber-300 shrink-0 cursor-pointer"
+                          title="Editar exercício"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </button>
                       </div>
                     );
                   })
@@ -1144,10 +1263,31 @@ export const ScheduleWeekView: React.FC<
                           <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold truncate">
                             {getMealEffectiveTime(m)} · {m.mealSlot}
                           </div>
-                          <div className={`text-[11px] truncate ${done ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingMeal(m);
+                            }}
+                            className={`text-left text-[11px] truncate max-w-full hover:underline cursor-pointer block ${done ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}
+                            title="Clique para editar refeição"
+                          >
                             {m.foodName}
-                          </div>
+                          </button>
                         </div>
+                        <button
+                          type="button"
+                          data-testid={`btn-edit-week-meal-${m.id}`}
+                          aria-label={`Editar refeição ${m.foodName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingMeal(m);
+                          }}
+                          className="p-0.5 text-emerald-600/70 hover:text-emerald-800 dark:hover:text-emerald-300 shrink-0 cursor-pointer"
+                          title="Editar refeição"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </button>
                       </div>
                     );
                   })
@@ -1178,6 +1318,36 @@ export const ScheduleWeekView: React.FC<
           ))}
         </div>
       </div>
+
+      {editingMeal && (
+        <MealEditModal
+          meal={editingMeal}
+          onClose={() => setEditingMeal(null)}
+          onSave={(id, patch) => {
+            onPatchMeal(id, patch, `Refeição "${patch.foodName || editingMeal.foodName}" atualizada.`);
+            setEditingMeal(null);
+          }}
+          onDelete={(id) => {
+            onDeleteMeal(id);
+            setEditingMeal(null);
+          }}
+        />
+      )}
+
+      {editingWorkout && (
+        <WorkoutEditModal
+          workout={editingWorkout}
+          onClose={() => setEditingWorkout(null)}
+          onSave={(id, patch) => {
+            onPatchWorkout(id, patch, `Exercício "${patch.exercise || editingWorkout.exercise}" atualizado.`);
+            setEditingWorkout(null);
+          }}
+          onDelete={(id) => {
+            onDeleteWorkout(id);
+            setEditingWorkout(null);
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -1204,10 +1374,12 @@ export const ScheduleMonthView: React.FC<
   onPatchTask,
   onPatchMeal,
   onPatchWorkout,
+  onDeleteWorkout,
   onSelectDayAndNavigate,
 }) => {
   const dragRef = useRef<ScheduleDragPayload | null>(null);
   const [dropCellIso, setDropCellIso] = useState<string | null>(null);
+  const [editingWorkout, setEditingWorkout] = useState<WorkoutSession | null>(null);
 
   const [yearNum, monthNum] = useMemo(() => {
     const parts = activeMonth.split('-').map(Number);
@@ -1365,8 +1537,9 @@ export const ScheduleMonthView: React.FC<
                   draggable
                   data-testid={`month-workout-${w.id}-${iso}`}
                   onDragStart={(e) => writeDragPayload(e, { kind: 'workout', id: w.id, sourceDate: iso }, dragRef)}
-                  className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/50 text-[10px] text-amber-800 dark:text-amber-300 truncate cursor-grab active:cursor-grabbing"
-                  title={`Arraste para mover treino: ${w.exercise}`}
+                  onClick={() => setEditingWorkout(w)}
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/50 hover:border-amber-400 text-[10px] text-amber-800 dark:text-amber-300 truncate cursor-pointer"
+                  title={`Clique para editar ou arraste para mover treino: ${w.exercise}`}
                 >
                   <Dumbbell className="w-2.5 h-2.5 shrink-0" />
                   <span className="truncate">{w.exercise}</span>
@@ -1415,6 +1588,21 @@ export const ScheduleMonthView: React.FC<
           );
         })}
       </div>
+
+      {editingWorkout && (
+        <WorkoutEditModal
+          workout={editingWorkout}
+          onClose={() => setEditingWorkout(null)}
+          onSave={(id, patch) => {
+            onPatchWorkout(id, patch, `Exercício "${patch.exercise || editingWorkout.exercise}" atualizado.`);
+            setEditingWorkout(null);
+          }}
+          onDelete={(id) => {
+            onDeleteWorkout(id);
+            setEditingWorkout(null);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -1852,7 +1852,7 @@ export function buildDefaultMicaelTimeLogs(referenceDate = getTodayIsoLocal()): 
     { date: shift(0), hours: 3.5, tag: 'CAD 3D', organization: 'Equipe Aeronave RC', product: 'Aeronave RC', notes: 'Revisão estrutural das nervuras e longarina principal' },
     { date: shift(0), hours: 2.0, tag: 'Desenvolvimento', organization: 'Empresa MN', product: 'MN Organiza', notes: 'Automação de indicadores e painéis executivos' },
     { date: shift(-1), hours: 4.0, tag: 'Engenharia', organization: 'Equipe Carro', product: 'Carro', notes: 'Cinemática da suspensão double wishbone e FEA' },
-    { date: shift(-1), hours: 2.5, tag: 'Estudos', organization: 'MN Acadêmico', product: 'ITA / Concursos', notes: 'Bloco de Mecânica Clássica e revisão FSRS' },
+    { date: shift(-1), hours: 2.5, tag: 'Estudos', organization: 'MN Acadêmico', product: 'ENEM / Concursos', notes: 'Bloco de Mecânica Clássica e revisão FSRS' },
     { date: shift(-2), hours: 3.0, tag: 'Simulação', organization: 'Equipe Foguete', product: 'Foguete', notes: 'Curva de empuxo N2O/Etanol e estabilidade OpenRocket' },
     { date: shift(-2), hours: 2.5, tag: 'Animação 3D', organization: 'Estúdio Criativo MN', product: 'Animação 3D', notes: 'Lookdev PBR e bloqueio de câmeras cinematográficas' },
     { date: shift(-3), hours: 3.5, tag: 'Eletrônica', organization: 'Laboratório Satélite', product: 'Satélite', notes: 'Orçamento de potência EPS 1U/3U e telemetria UHF' },
@@ -1871,7 +1871,7 @@ export function buildDefaultMicaelTimeLogs(referenceDate = getTodayIsoLocal()): 
     { date: shift(-62), hours: 5.0, tag: 'Animação 3D', organization: 'Estúdio Criativo MN', product: 'Animação 3D', notes: 'Rigging de personagens e animação de cenas-chave' },
     { date: shift(-78), hours: 6.0, tag: 'Simulação', organization: 'Equipe Foguete', product: 'Foguete', notes: 'Teste de paraquedas e recuperação dual-deploy' },
     { date: shift(-95), hours: 5.0, tag: 'Gestão', organization: 'Empresa MN', product: 'Consultoria 3D', notes: 'Planejamento trimestral e captação de projetos' },
-    { date: shift(-120), hours: 6.5, tag: 'Estudos', organization: 'MN Acadêmico', product: 'ITA / Concursos', notes: 'Maratona de simulados e caderno de erros' },
+    { date: shift(-120), hours: 6.5, tag: 'Estudos', organization: 'MN Acadêmico', product: 'ENEM / Concursos', notes: 'Maratona de simulados e caderno de erros' },
     { date: shift(-155), hours: 5.5, tag: 'Engenharia', organization: 'Equipe Carro', product: 'Carro', notes: 'Balanço aerodinâmico e difusor traseiro' },
     { date: shift(-190), hours: 4.5, tag: 'Eletrônica', organization: 'Laboratório Satélite', product: 'Satélite', notes: 'Revisão CDR e testes de vibração estrutural' },
     // Ano anterior (para gráfico anual multi-ano)

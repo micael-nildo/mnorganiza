@@ -43,6 +43,7 @@ import {
   buildEnemMedicinaFlashcards,
   buildEnemMedicinaSyllabusItems,
 } from '../data/enemMedicina2027';
+import { removeItaStudyTasks } from '../utils/cronogramaHelpers';
 import {
   DEFAULT_KANBAN_COLUMNS,
   DEFAULT_PILLARS,
@@ -328,6 +329,18 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     fc.deckName.startsWith('ITA ·') ? { ...fc, deckName: fc.deckName.replace(/^ITA ·/, 'Provas ·') } : fc,
   );
   merged.flashcardDecks = deriveFlashcardDecks(merged.flashcards, merged.flashcardDecks);
+
+  // Remove any ITA study tasks & linked subtasks from Cronograma
+  const cleanedSchedule = removeItaStudyTasks(merged.tasks, merged.subtasks);
+  merged.tasks = cleanedSchedule.tasks;
+  merged.subtasks = cleanedSchedule.subtasks;
+  if (Array.isArray(merged.micaelTimeLogs)) {
+    merged.micaelTimeLogs = merged.micaelTimeLogs.map((log) =>
+      /\bITA\b/i.test(log.product)
+        ? { ...log, product: log.product.replace(/\bITA\b/gi, 'ENEM') }
+        : log,
+    );
+  }
 
   // Merge ENEM 2027 Medicina syllabus & flashcards into seeded workspaces if not yet present
   if (merged.mode === 'seeded') {

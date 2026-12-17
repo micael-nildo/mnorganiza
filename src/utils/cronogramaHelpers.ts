@@ -1,6 +1,7 @@
 import type {
   ConcursoInscrito,
   MealItem,
+  SubtaskItem,
   TaskItem,
   WeekdayPt,
   WorkoutSession,
@@ -462,3 +463,59 @@ export function buildYearOverview(
     weeklyMealsCount: meals.length,
   };
 }
+
+const ITA_WORD_REGEX = /\bita\b/i;
+
+export function isItaStudyTask(task: TaskItem): boolean {
+  const fields = [task.title, task.subtopic, task.description, ...(task.tags || [])];
+  if (fields.some((f) => typeof f === 'string' && ITA_WORD_REGEX.test(f))) {
+    return true;
+  }
+  return false;
+}
+
+export function removeItaStudyTasks(
+  tasks: TaskItem[],
+  subtasks: SubtaskItem[],
+): { tasks: TaskItem[]; subtasks: SubtaskItem[]; removedTaskIds: string[] } {
+  const removedIds = new Set<string>();
+  const removedEapCodes = new Set<string>();
+  const keptTasks: TaskItem[] = [];
+
+  for (const t of tasks) {
+    if (isItaStudyTask(t)) {
+      removedIds.add(t.id);
+      if (t.eapCode) removedEapCodes.add(t.eapCode);
+    } else {
+      keptTasks.push(t);
+    }
+  }
+
+  const sanitizedTasks = keptTasks.map((t) => {
+    const nextDeps = (t.dependencies || []).filter((d) => !removedIds.has(d.targetTaskId));
+    const nextDepCode = t.dependencyCode && removedEapCodes.has(t.dependencyCode) ? '' : t.dependencyCode;
+    const nextOrg =
+      t.organizationName && ITA_WORD_REGEX.test(t.organizationName)
+        ? t.organizationName.replace(/\bITA\b/gi, 'Provas')
+        : t.organizationName;
+    if (
+      nextDeps.length !== (t.dependencies || []).length ||
+      nextDepCode !== t.dependencyCode ||
+      nextOrg !== t.organizationName
+    ) {
+      return { ...t, dependencies: nextDeps, dependencyCode: nextDepCode, organizationName: nextOrg };
+    }
+    return t;
+  });
+
+  const keptSubtasks = subtasks.filter(
+    (s) => !removedIds.has(s.taskId) && !ITA_WORD_REGEX.test(s.title),
+  );
+
+  return {
+    tasks: sanitizedTasks,
+    subtasks: keptSubtasks,
+    removedTaskIds: Array.from(removedIds),
+  };
+}
+

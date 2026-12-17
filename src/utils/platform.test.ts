@@ -48,8 +48,10 @@ import {
   getMondayOfWeek,
   getWeekDatesMonToSun,
   getWorkoutsForDay,
+  isItaStudyTask,
   moveMealToDayOrTime,
   moveWorkoutToDateOrTime,
+  removeItaStudyTasks,
   shiftTaskToDate,
   shiftTaskToTimeSlot,
   WEEKDAYS_PT,
@@ -1116,5 +1118,63 @@ test('Cronograma Mon-Sun helpers cover Segunda to Domingo meals & workouts, drag
   assert.ok(year2027.totalPlannedHours > 0);
   assert.ok(year2027.weeklyMealsCount >= 28);
 });
+
+test('removeItaStudyTasks strips all ITA study tasks, linked subtasks, and dangling dependencies while preserving non-ITA tasks', () => {
+  const ws = createSeededWorkspace();
+
+  // Seeded workspace itself must already contain zero ITA study tasks
+  assert.equal(ws.tasks.some((t) => isItaStudyTask(t)), false);
+
+  const legacyTasks = [
+    {
+      ...ws.tasks[0],
+      id: 't-ita-1',
+      eapCode: '2.4.1',
+      pillar: 'Estudo' as const,
+      subtopic: 'ITA',
+      title: 'Estudo de Física para o ITA (Eletromagnetismo)',
+      tags: ['ita', 'fisica'],
+      organizationName: 'Universidade & Preparação ITA/ENEM',
+    },
+    {
+      ...ws.tasks[0],
+      id: 't-ita-2',
+      eapCode: '2.4.2',
+      pillar: 'Estudo' as const,
+      subtopic: 'Simulado',
+      title: 'Simulado 1ª Fase ITA 2026',
+      tags: ['simulado'],
+    },
+    {
+      ...ws.tasks[0],
+      id: 't-enem-1',
+      eapCode: '2.3.1',
+      pillar: 'Estudo' as const,
+      subtopic: 'ENEM 2027',
+      title: 'ENEM 2027 Medicina: Biologia e Química',
+      dependencyCode: '2.4.1',
+      dependencies: [{ targetTaskId: 't-ita-1', type: 'FS' as const }],
+      organizationName: 'Universidade & Preparação ITA/ENEM',
+      tags: ['enem'],
+    },
+  ];
+
+  const legacySubtasks = [
+    { id: 's-ita-1', taskId: 't-ita-1', title: 'Resolver provas anteriores', isCompleted: false, assigneeName: 'Micael', orderIndex: 0 },
+    { id: 's-ita-2', taskId: 't-enem-1', title: 'Lista extra ITA', isCompleted: false, assigneeName: 'Micael', orderIndex: 1 },
+    { id: 's-keep', taskId: 't-enem-1', title: 'Revisar Estequiometria ENEM', isCompleted: true, assigneeName: 'Micael', orderIndex: 2 },
+  ];
+
+  const cleaned = removeItaStudyTasks(legacyTasks, legacySubtasks);
+  assert.deepEqual(cleaned.removedTaskIds, ['t-ita-1', 't-ita-2']);
+  assert.equal(cleaned.tasks.length, 1);
+  assert.equal(cleaned.tasks[0].id, 't-enem-1');
+  assert.equal(cleaned.tasks[0].dependencyCode, '');
+  assert.deepEqual(cleaned.tasks[0].dependencies, []);
+  assert.equal(cleaned.tasks[0].organizationName, 'Universidade & Preparação Provas/ENEM');
+  assert.equal(cleaned.subtasks.length, 1);
+  assert.equal(cleaned.subtasks[0].id, 's-keep');
+});
+
 
 

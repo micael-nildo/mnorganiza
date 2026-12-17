@@ -17,6 +17,7 @@ import {
   Activity,
   Droplets,
   Dumbbell,
+  Edit3,
   Flame,
   HeartPulse,
   Plus,
@@ -33,6 +34,7 @@ import { calcMifflinGet } from '../utils/engineeringCalc';
 import { Viewer3D } from '../components/Viewer3D';
 import { EmptyModuleState } from '../components/EmptyModuleState';
 import { PersonalFinancePanel } from '../components/PersonalFinancePanel';
+import { MealEditModal, WorkoutEditModal } from '../components/MealWorkoutEditModals';
 import type { MealItem, WorkoutSession } from '../types/platform';
 
 type PersonalTab = 'okrs' | 'financas' | 'alimentacao' | 'treino' | 'casa3d';
@@ -80,6 +82,8 @@ export const PersonalModule: React.FC = () => {
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomW, setNewRoomW] = useState(4.0);
   const [newRoomL, setNewRoomL] = useState(4.5);
+  const [editingMeal, setEditingMeal] = useState<MealItem | null>(null);
+  const [editingWorkout, setEditingWorkout] = useState<WorkoutSession | null>(null);
 
   const profile = activeWorkspace.personalProfile;
   const getMacros = useMemo(() => calcMifflinGet(profile), [profile]);
@@ -818,19 +822,32 @@ export const PersonalModule: React.FC = () => {
                         <div>
                           <div className="font-semibold text-slate-900 dark:text-white">{m.foodName}</div>
                           <div className="text-slate-500 font-mono tabular-nums mt-0.5">
-                            {m.mealSlot} · {m.grams}g · <strong className="text-emerald-700 dark:text-emerald-400">{kcal} kcal</strong> · P {prot}g · C {carb}g · G {fat}g
+                            {m.day ? `${m.day} · ` : ''}{m.time ? `${m.time} · ` : ''}{m.mealSlot} · {m.grams}g · <strong className="text-emerald-700 dark:text-emerald-400">{kcal} kcal</strong> · P {prot}g · C {carb}g · G {fat}g
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateWorkspace((ws) => ({ ...ws, mealPlan: ws.mealPlan.filter((x) => x.id !== m.id) }), 'Refeição removida.')
-                          }
-                          aria-label={`Remover ${m.foodName}`}
-                          className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            data-testid={`btn-edit-personal-meal-${m.id}`}
+                            onClick={() => setEditingMeal(m)}
+                            aria-label={`Editar ${m.foodName}`}
+                            title="Editar refeição"
+                            className="p-1 text-slate-400 hover:text-emerald-600 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateWorkspace((ws) => ({ ...ws, mealPlan: ws.mealPlan.filter((x) => x.id !== m.id) }), 'Refeição removida.')
+                            }
+                            aria-label={`Remover ${m.foodName}`}
+                            title="Excluir refeição"
+                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       {/* Stacked Macro Composition Mini-Bar */}
                       <div className="h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
@@ -1151,7 +1168,9 @@ export const PersonalModule: React.FC = () => {
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-900 dark:text-white truncate">{w.exercise}</span>
-                          <span className="font-mono text-[11px] text-slate-500 shrink-0">{w.date}</span>
+                          <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                            {w.weekday ? `${w.weekday} · ` : ''}{w.startTime ? `${w.startTime} · ` : ''}{w.date}
+                          </span>
                         </div>
                         <div className="text-slate-500 font-mono tabular-nums">
                           {w.modality} · {w.sets}×{w.reps} {w.loadKg > 0 ? `@ ${w.loadKg}kg` : ''}
@@ -1171,16 +1190,29 @@ export const PersonalModule: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateWorkspace((ws) => ({ ...ws, workouts: ws.workouts.filter((x) => x.id !== w.id) }), 'Sessão de treino excluída.')
-                      }
-                      aria-label={`Excluir ${w.exercise}`}
-                      className="p-1 text-slate-400 hover:text-red-600 cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        data-testid={`btn-edit-personal-workout-${w.id}`}
+                        onClick={() => setEditingWorkout(w)}
+                        aria-label={`Editar ${w.exercise}`}
+                        title="Editar exercício físico"
+                        className="p-1 text-slate-400 hover:text-amber-600 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateWorkspace((ws) => ({ ...ws, workouts: ws.workouts.filter((x) => x.id !== w.id) }), 'Sessão de treino excluída.')
+                        }
+                        aria-label={`Excluir ${w.exercise}`}
+                        title="Excluir sessão de treino"
+                        className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -1290,6 +1322,54 @@ export const PersonalModule: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {editingMeal && (
+        <MealEditModal
+          meal={editingMeal}
+          onClose={() => setEditingMeal(null)}
+          onSave={(id, patch) => {
+            updateWorkspace(
+              (ws) => ({
+                ...ws,
+                mealPlan: ws.mealPlan.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+              }),
+              `Refeição "${patch.foodName || editingMeal.foodName}" atualizada.`,
+            );
+            setEditingMeal(null);
+          }}
+          onDelete={(id) => {
+            updateWorkspace(
+              (ws) => ({ ...ws, mealPlan: ws.mealPlan.filter((m) => m.id !== id) }),
+              'Refeição removida.',
+            );
+            setEditingMeal(null);
+          }}
+        />
+      )}
+
+      {editingWorkout && (
+        <WorkoutEditModal
+          workout={editingWorkout}
+          onClose={() => setEditingWorkout(null)}
+          onSave={(id, patch) => {
+            updateWorkspace(
+              (ws) => ({
+                ...ws,
+                workouts: ws.workouts.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+              }),
+              `Exercício "${patch.exercise || editingWorkout.exercise}" atualizado.`,
+            );
+            setEditingWorkout(null);
+          }}
+          onDelete={(id) => {
+            updateWorkspace(
+              (ws) => ({ ...ws, workouts: ws.workouts.filter((w) => w.id !== id) }),
+              'Sessão de treino excluída.',
+            );
+            setEditingWorkout(null);
+          }}
+        />
       )}
     </div>
   );
