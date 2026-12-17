@@ -493,11 +493,12 @@ import {
   buildDefaultStudyPrepConfig,
 } from '../data/enemMedicina2027';
 
-test('normalizeModuleOrder preserves custom order, deduplicates, and appends missing modules', () => {
+test('normalizeModuleOrder preserves custom order, deduplicates, and places resumos_visuais right after estudos', () => {
   const custom = normalizeModuleOrder(['configuracoes', 'estudos', 'configuracoes', 'engenharia']);
   assert.equal(custom[0], 'configuracoes');
   assert.equal(custom[1], 'estudos');
-  assert.equal(custom[2], 'engenharia');
+  assert.equal(custom[2], 'resumos_visuais');
+  assert.equal(custom[3], 'engenharia');
   assert.equal(custom.length, 16);
   assert.equal(new Set(custom).size, 16);
   assert.ok(custom.includes('resumos_visuais'));

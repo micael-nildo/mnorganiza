@@ -1555,7 +1555,7 @@ export const StudyModule: React.FC = () => {
               onClick={() => setActiveModule('resumos_visuais')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white hover:opacity-95 transition-opacity cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Resumos Visuais
+              <Sparkles className="w-3.5 h-3.5" /> Resumo
             </button>
           </div>
         </div>

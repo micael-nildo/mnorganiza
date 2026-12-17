@@ -362,7 +362,16 @@ export function normalizeModuleOrder(
   }
   for (const key of allValid) {
     if (!seen.has(key)) {
-      result.push(key);
+      if (key === 'resumos_visuais') {
+        const estudosIdx = result.indexOf('estudos');
+        if (estudosIdx >= 0) {
+          result.splice(estudosIdx + 1, 0, key);
+        } else {
+          result.push(key);
+        }
+      } else {
+        result.push(key);
+      }
       seen.add(key);
     }
   }

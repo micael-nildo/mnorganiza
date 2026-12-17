@@ -54,7 +54,7 @@ export const NAV_ITEMS: Array<{ key: ModuleKey; label: string; icon: React.Compo
   { key: 'alarmes', label: 'Relógio & Alarmes', icon: AlarmClock },
   { key: 'planejamento', label: 'Planejamento Pessoal', icon: HeartPulse },
   { key: 'estudos', label: 'Estudos', icon: GraduationCap },
-  { key: 'resumos_visuais', label: 'Resumos Visuais', icon: Palette },
+  { key: 'resumos_visuais', label: 'Resumo', icon: Palette },
   { key: 'gestao', label: 'Gestão & CRM', icon: Briefcase },
   { key: 'produtos', label: 'Produtos & Serviços', icon: Package },
   { key: 'orcamento', label: 'Orçamento & BOM', icon: Wallet },

@@ -248,9 +248,25 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
   });
   merged.flashcardDecks = deriveFlashcardDecks(merged.flashcards, merged.flashcardDecks);
   merged.customModules = Array.isArray(ws.customModules) ? ws.customModules : [];
-  merged.moduleOverrides = ws.moduleOverrides && typeof ws.moduleOverrides === 'object' ? ws.moduleOverrides : {};
+  merged.moduleOverrides =
+    ws.moduleOverrides && typeof ws.moduleOverrides === 'object' ? { ...ws.moduleOverrides } : {};
+  if (merged.moduleOverrides.resumos_visuais?.label === 'Resumos Visuais') {
+    merged.moduleOverrides.resumos_visuais = {
+      ...merged.moduleOverrides.resumos_visuais,
+      label: 'Resumo',
+    };
+  }
   merged.trashItems = Array.isArray(ws.trashItems) ? ws.trashItems : [];
-  merged.moduleOrder = normalizeModuleOrder(merged.moduleOrder, merged.customModules);
+  const normalizedOrder = normalizeModuleOrder(merged.moduleOrder, merged.customModules);
+  const rvIdx = normalizedOrder.indexOf('resumos_visuais');
+  const cfgIdx = normalizedOrder.indexOf('configuracoes');
+  const estIdx = normalizedOrder.indexOf('estudos');
+  if (rvIdx > cfgIdx && cfgIdx >= 0 && estIdx >= 0) {
+    normalizedOrder.splice(rvIdx, 1);
+    const nextEstIdx = normalizedOrder.indexOf('estudos');
+    normalizedOrder.splice(nextEstIdx + 1, 0, 'resumos_visuais');
+  }
+  merged.moduleOrder = normalizedOrder;
   merged.studyCategories = Array.isArray(ws.studyCategories) ? ws.studyCategories : [];
   merged.studyCategoryOverrides =
     ws.studyCategoryOverrides && typeof ws.studyCategoryOverrides === 'object'
