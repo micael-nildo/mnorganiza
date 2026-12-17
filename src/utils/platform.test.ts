@@ -210,6 +210,7 @@ import {
   calcTimeSpanHours,
   buildDefaultMicaelTimeLogs,
   aggregateMicaelWorkedHours,
+  formatFirebaseAuthError,
 } from './mnLogic';
 
 test('MN v2.0 logic: folder providers, subtask auto-progress, Gantt cascade, bulk alarms, products & Micael hours', () => {
@@ -659,6 +660,13 @@ test('aggregateMicaelWorkedHours computes day/week/month/year/total and tag/orga
   assert.ok(seededRes.byTag.length >= 5);
   assert.ok(seededRes.byOrganization.length >= 5);
   assert.ok(seededRes.byProduct.length >= 5);
+});
+
+test('formatFirebaseAuthError maps common Firebase Auth codes to clear Portuguese messages', () => {
+  assert.match(formatFirebaseAuthError({ code: 'auth/popup-blocked' }), /bloqueou o pop-up/i);
+  assert.match(formatFirebaseAuthError({ code: 'auth/popup-closed-by-user' }), /fechada antes de concluir/i);
+  assert.match(formatFirebaseAuthError({ code: 'auth/unauthorized-domain' }), /não está autorizado/i);
+  assert.match(formatFirebaseAuthError(new Error('auth/network-request-failed')), /Falha de conexão/i);
 });
 
 

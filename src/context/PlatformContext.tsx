@@ -49,6 +49,7 @@ import {
   buildDefaultMicaelTimeLogs,
   buildVehicleThreeMonthSchedule,
   deriveFlashcardDecks,
+  formatFirebaseAuthError,
   normalizeModuleOrder,
 } from '../utils/mnLogic';
 
@@ -67,6 +68,7 @@ interface PlatformContextValue {
   sessionMode: SessionMode;
   firebaseUser: FirebaseUser | null;
   authError: string | null;
+  authBusy: boolean;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   activeModule: ModuleKey;
@@ -451,6 +453,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [sessionMode, setSessionMode] = useState<SessionMode>('loading');
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -609,17 +612,27 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const createNewWorkspace = useCallback(
     async (name: string, mode: 'seeded' | 'empty') => {
       if (sessionMode === 'authenticated' && firebaseUser) {
-        const resp = await authFetch('/api/workspaces', {
-          method: 'POST',
-          body: JSON.stringify({ name, mode }),
-        });
-        if (resp.ok) {
-          const { workspace } = await resp.json();
-          const norm = normalizeWorkspace(workspace);
-          setWorkspaces((prev) => [...prev, norm]);
-          setActiveWorkspaceId(norm.id);
-          setShowOnboarding(false);
-          return;
+        try {
+          const resp = await authFetch('/api/workspaces', {
+            method: 'POST',
+            body: JSON.stringify({ name, mode }),
+          });
+          if (resp.ok) {
+            const { workspace } = await resp.json();
+            const norm = normalizeWorkspace(workspace);
+            setWorkspaces((prev) => {
+              const cloudOnly = prev.filter((w) => Number.isInteger(Number(w.id)) && Number(w.id) > 0);
+              return [...cloudOnly, norm];
+            });
+            setActiveWorkspaceId(norm.id);
+            setShowOnboarding(false);
+            setAuthError(null);
+            return;
+          }
+          setAuthError('Não foi possível criar o workspace na nuvem agora. Usando cópia local.');
+        } catch (err) {
+          console.error('createNewWorkspace cloud error:', err);
+          setAuthError('Falha ao salvar workspace na nuvem. Usando cópia local.');
         }
       }
       const id = `ws-${Date.now()}`;
@@ -784,16 +797,21 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const handleGoogleSignIn = useCallback(async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
     setAuthError(null);
     try {
       await signInWithGoogle();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao autenticar com o Google.';
-      setAuthError(msg);
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
     }
-  }, []);
+  }, [authBusy]);
 
   const handleSignOut = useCallback(async () => {
+    setAuthError(null);
+    setShowOnboarding(false);
     if (firebaseUser) {
       await logOut();
     }
@@ -831,6 +849,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sessionMode,
         firebaseUser,
         authError,
+        authBusy,
         theme,
         toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
         activeModule,

@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Sparkles, FolderPlus, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Sparkles, FolderPlus, ArrowRight, CheckCircle2, ShieldCheck, Loader2, LogOut } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 
 export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardingOnly = false }) => {
-  const { handleGoogleSignIn, startDemoMode, createNewWorkspace, authError, firebaseUser } = usePlatform();
+  const { handleGoogleSignIn, handleSignOut, startDemoMode, createNewWorkspace, authError, authBusy, firebaseUser } = usePlatform();
   const [wsName, setWsName] = useState('Meu Espaço MN 2027');
   const [busy, setBusy] = useState(false);
 
@@ -40,15 +40,30 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
           <span>Mapa Mental & Alarmes</span>
           <span>Engenharia & Equipe</span>
         </div>
-        {!isOnboardingOnly && (
+        {!isOnboardingOnly ? (
           <button
             type="button"
+            disabled={authBusy}
             onClick={handleGoogleSignIn}
-            className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-medium hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-medium hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap shrink-0"
           >
-            Entrar com Google
+            {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {authBusy ? 'Conectando...' : 'Entrar com Google'}
           </button>
-        )}
+        ) : firebaseUser ? (
+          <div className="flex items-center gap-3 text-xs">
+            <span className="hidden sm:inline text-slate-600 dark:text-slate-300 font-medium">
+              {firebaseUser.displayName || firebaseUser.email}
+            </span>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Sair
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-12 lg:py-16 grid lg:grid-cols-12 gap-12 items-start">
@@ -69,20 +84,25 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
             <div className="pt-2 space-y-3">
               <button
                 type="button"
+                disabled={authBusy}
                 onClick={handleGoogleSignIn}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-sm hover:opacity-90 transition-opacity shadow-sm"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-sm hover:opacity-90 disabled:opacity-60 transition-opacity shadow-sm"
               >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="currentColor" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.48-1.73 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.78 4.2 14.68 3.3 12.17 3.3 7.1 3.3 3 7.4 3 12.5s4.1 9.2 9.17 9.2c5.29 0 8.81-3.72 8.81-8.96 0-.6-.06-1.06-.15-1.64Z" />
-                </svg>
-                Continuar com o Google
+                {authBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.48-1.73 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.78 4.2 14.68 3.3 12.17 3.3 7.1 3.3 3 7.4 3 12.5s4.1 9.2 9.17 9.2c5.29 0 8.81-3.72 8.81-8.96 0-.6-.06-1.06-.15-1.64Z" />
+                  </svg>
+                )}
+                {authBusy ? 'Conectando com o Google...' : 'Continuar com o Google'}
               </button>
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
                 <span>Autenticação OAuth 2.0 com isolamento de workspaces MN no PostgreSQL</span>
               </div>
               {authError && (
-                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+                <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 leading-relaxed">
                   {authError}
                 </div>
               )}
@@ -90,18 +110,33 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
           )}
 
           {isOnboardingOnly && (
-            <div className="max-w-md pt-2">
-              <label htmlFor="ws-name-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Nome do Workspace MN
-              </label>
-              <input
-                id="ws-name-input"
-                type="text"
-                value={wsName}
-                onChange={(e) => setWsName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                placeholder="Ex.: MN Organiza 2027"
-              />
+            <div className="max-w-md pt-2 space-y-3">
+              {firebaseUser && (
+                <div className="flex items-center gap-2.5 p-3 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>
+                    Conta Google conectada: <strong>{firebaseUser.displayName || firebaseUser.email}</strong>
+                  </span>
+                </div>
+              )}
+              <div>
+                <label htmlFor="ws-name-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Nome do Workspace MN
+                </label>
+                <input
+                  id="ws-name-input"
+                  type="text"
+                  value={wsName}
+                  onChange={(e) => setWsName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                  placeholder="Ex.: MN Organiza 2027"
+                />
+              </div>
+              {authError && (
+                <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+                  {authError}
+                </div>
+              )}
             </div>
           )}
 

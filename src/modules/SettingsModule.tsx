@@ -119,6 +119,8 @@ export const SettingsModule: React.FC = () => {
   const {
     sessionMode,
     firebaseUser,
+    authError,
+    authBusy,
     workspaces,
     activeWorkspace,
     selectWorkspace,
@@ -887,48 +889,64 @@ export const SettingsModule: React.FC = () => {
       </section>
 
       {/* Google Account Section */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          {firebaseUser?.photoURL ? (
-            <img
-              src={firebaseUser.photoURL}
-              alt={firebaseUser.displayName || 'Perfil'}
-              referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-700"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-display font-bold flex items-center justify-center">
-              {(firebaseUser?.displayName || 'MN').slice(0, 2).toUpperCase()}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {firebaseUser?.photoURL ? (
+              <img
+                src={firebaseUser.photoURL}
+                alt={firebaseUser.displayName || 'Perfil'}
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-700"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-display font-bold flex items-center justify-center">
+                {(firebaseUser?.displayName || 'MN').slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-display font-semibold text-base">
+                  {firebaseUser?.displayName || 'Sessão Demonstração Local'}
+                </span>
+                {sessionMode === 'authenticated' && firebaseUser && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+                    Google conectado
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-slate-500">
+                {firebaseUser?.email || 'Conecte sua conta Google para sincronizar todos os workspaces no PostgreSQL'}
+              </div>
             </div>
-          )}
-          <div>
-            <div className="font-display font-semibold text-base">
-              {firebaseUser?.displayName || 'Sessão Demonstração Local'}
-            </div>
-            <div className="text-xs text-slate-500">
-              {firebaseUser?.email || 'Conecte sua conta Google para sincronizar todos os workspaces no PostgreSQL'}
-            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {sessionMode !== 'authenticated' ? (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={handleGoogleSignIn}
+                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium disabled:opacity-60"
+              >
+                {authBusy ? 'Conectando...' : 'Conectar Conta Google'}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Encerrar Sessão
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {sessionMode !== 'authenticated' ? (
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium"
-            >
-              Conectar Conta Google
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Encerrar Sessão
-          </button>
-        </div>
+        {authError && (
+          <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+            {authError}
+          </div>
+        )}
       </section>
 
       {/* Workspaces Manager */}

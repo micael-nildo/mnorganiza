@@ -2078,5 +2078,33 @@ export function aggregateMicaelWorkedHours(params: {
   };
 }
 
+export function formatFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : '';
+  const rawMsg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+
+  if (code === 'auth/popup-closed-by-user' || rawMsg.includes('auth/popup-closed-by-user')) {
+    return 'A janela de login do Google foi fechada antes de concluir. Clique novamente para tentar.';
+  }
+  if (code === 'auth/cancelled-popup-request' || rawMsg.includes('auth/cancelled-popup-request')) {
+    return 'Já existe uma janela de login do Google aberta. Finalize o login nela ou tente novamente.';
+  }
+  if (code === 'auth/popup-blocked' || rawMsg.includes('auth/popup-blocked')) {
+    return 'O navegador bloqueou o pop-up de login do Google. Permita pop-ups para este site (ou abra o aplicativo em uma nova aba) e clique novamente.';
+  }
+  if (code === 'auth/unauthorized-domain' || rawMsg.includes('auth/unauthorized-domain')) {
+    return 'Este domínio não está autorizado no Firebase Auth. Acesse o app pela URL oficial de visualização/compartilhamento ou adicione este domínio nas configurações do Firebase.';
+  }
+  if (code === 'auth/network-request-failed' || rawMsg.includes('auth/network-request-failed')) {
+    return 'Falha de conexão ao contatar o Google. Verifique sua internet e tente novamente.';
+  }
+  if (code === 'auth/operation-not-allowed' || rawMsg.includes('auth/operation-not-allowed')) {
+    return 'O provedor Google não está habilitado neste projeto Firebase.';
+  }
+  return rawMsg || 'Falha ao autenticar com o Google. Tente novamente.';
+}
+
 
 

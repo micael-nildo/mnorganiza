@@ -579,9 +579,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           onClick={() => setActiveModule('configuracoes')}
           className="w-full flex items-center gap-2.5 text-left p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/70"
         >
-          <div className="w-7 h-7 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-            {(firebaseUser?.displayName || 'MN').slice(0, 2).toUpperCase()}
-          </div>
+          {firebaseUser?.photoURL ? (
+            <img
+              src={firebaseUser.photoURL}
+              alt={firebaseUser.displayName || 'Perfil'}
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+            />
+          ) : (
+            <div className="w-7 h-7 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+              {(firebaseUser?.displayName || 'MN').slice(0, 2).toUpperCase()}
+            </div>
+          )}
           {!collapsed && (
             <div className="min-w-0">
               <div className="text-xs font-semibold truncate">{firebaseUser?.displayName || 'Micael Nildo'}</div>
