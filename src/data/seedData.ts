@@ -36,6 +36,12 @@ import {
   type WorkspaceData,
   type WorkoutSession,
 } from '../types/platform';
+import {
+  buildDefaultStudyPrepConfig,
+  buildDefaultStudySessions,
+  buildEnemMedicinaFlashcards,
+  buildEnemMedicinaSyllabusItems,
+} from './enemMedicina2027';
 
 export const GENERATED_IMAGES = {
   casa3d: '/src/assets/images/casa_3d_render_1797348838420.jpg',
@@ -67,8 +73,8 @@ export function buildSeedChapters(): ChapterItem[] {
     { id: 'ch-2', parentId: null, code: '02', title: 'Estudo', pillar: 'Estudo', color: '#6366F1', orderIndex: 6, isTemplateSeed: true },
     { id: 'ch-2-1', parentId: 'ch-2', code: '2.1', title: 'Motor FSRS, Obsidian e Caderno de Erros', pillar: 'Estudo', color: '#6366F1', orderIndex: 7, isTemplateSeed: true },
     { id: 'ch-2-2', parentId: 'ch-2', code: '2.2', title: 'Concursos Públicos (Médio e Superior)', pillar: 'Estudo', color: '#6366F1', orderIndex: 8, isTemplateSeed: true },
-    { id: 'ch-2-3', parentId: 'ch-2', code: '2.3', title: 'ENEM (Matriz INEP + Redação 1000)', pillar: 'Estudo', color: '#6366F1', orderIndex: 9, isTemplateSeed: true },
-    { id: 'ch-2-4', parentId: 'ch-2', code: '2.4', title: 'ITA (1ª Fase Objetiva e 2ª Discursiva)', pillar: 'Estudo', color: '#6366F1', orderIndex: 10, isTemplateSeed: true },
+    { id: 'ch-2-3', parentId: 'ch-2', code: '2.3', title: 'ENEM 2027 Medicina (Matriz INEP + Redação 1000)', pillar: 'Estudo', color: '#6366F1', orderIndex: 9, isTemplateSeed: true },
+    { id: 'ch-2-4', parentId: 'ch-2', code: '2.4', title: 'Provas, Vestibulares & Simulados', pillar: 'Estudo', color: '#6366F1', orderIndex: 10, isTemplateSeed: true },
 
     { id: 'ch-3', parentId: null, code: '03', title: 'Gestão', pillar: 'Gestão', color: '#F59E0B', orderIndex: 11, isTemplateSeed: true },
     { id: 'ch-3-1', parentId: 'ch-3', code: '3.1', title: 'Modelo 3D da Empresa (NBR 9050)', pillar: 'Gestão', color: '#F59E0B', orderIndex: 12, isTemplateSeed: true },
@@ -117,11 +123,11 @@ export function buildSeedTasks(): TaskItem[] {
     ['2.1.2', 'Estudo', 'FSRS & Resumos', 'Calibração FSRS (Retenção 90%) e Templates Image Occlusion', '2026-12-27', '2027-01-12', '08:30', '10:00', 'Em andamento', 80, 'Titular', 'VID-2.1', '2.1.1'],
     ['2.2.1', 'Estudo', 'Concursos Médio', 'Edital Verticalizado Concursos Nível Médio (Português/RLM/Dir.)', '2027-01-04', '2027-04-15', '08:30', '11:30', 'Em andamento', 45, 'Titular', 'IMG-2.2', '2.1.1'],
     ['2.2.2', 'Estudo', 'Concursos Superior', 'Trilha Engenharia e TI para Concursos Nível Superior', '2027-02-01', '2027-06-20', '09:00', '12:00', 'Em andamento', 30, 'Titular', 'VID-2.2', '2.2.1'],
-    ['2.3.1', 'Estudo', 'ENEM', 'Cobertura Matriz INEP (Natureza, Matemática e Humanas)', '2027-01-15', '2027-08-30', '14:00', '17:00', 'Em andamento', 38, 'Titular', 'IMG-2.3', '2.1.2'],
-    ['2.3.2', 'Estudo', 'ENEM', 'Treino Semanal de Redação ENEM (Meta 960+ nas 5 Competências)', '2027-02-01', '2027-10-30', '17:00', '18:30', 'Em andamento', 42, 'Titular', 'VID-2.3', '2.3.1'],
-    ['2.4.1', 'Estudo', 'ITA', 'Matemática ITA: Complexos, Polinômios, Cônicas e Combinatória', '2027-01-10', '2027-07-31', '08:00', '11:00', 'Em andamento', 34, 'Titular', 'IMG-2.4', '2.1.2'],
-    ['2.4.2', 'Estudo', 'ITA', 'Física ITA: Corpos Rígidos, Gauss, RLC e Relatividade', '2027-02-15', '2027-08-31', '14:00', '16:30', 'Em andamento', 28, 'Titular', 'VID-2.4', '2.4.1'],
-    ['2.4.3', 'Estudo', 'ITA', 'Química ITA: Termodinâmica, Equilíbrio, Nernst e Orgânica', '2027-03-01', '2027-09-15', '16:30', '18:30', 'Não iniciado', 15, 'Titular', 'IMG-2.5', '2.4.1'],
+    ['2.3.1', 'Estudo', 'ENEM 2027', 'ENEM 2027 Medicina: Biologia, Química, Física e Matemática', '2027-01-15', '2027-08-30', '14:00', '17:00', 'Em andamento', 38, 'Titular', 'IMG-2.3', '2.1.2'],
+    ['2.3.2', 'Estudo', 'ENEM 2027', 'Treino Semanal de Redação ENEM (Meta 960–1000 nas 5 Competências)', '2027-02-01', '2027-10-30', '17:00', '18:30', 'Em andamento', 42, 'Titular', 'VID-2.3', '2.3.1'],
+    ['2.4.1', 'Estudo', 'Provas', 'Provas de Matemática: Funções, Geometria, Combinatória e Estatística', '2027-01-10', '2027-07-31', '08:00', '11:00', 'Em andamento', 34, 'Titular', 'IMG-2.4', '2.1.2'],
+    ['2.4.2', 'Estudo', 'Provas', 'Provas de Física: Mecânica, Eletrodinâmica, Termodinâmica e Ondulatória', '2027-02-15', '2027-08-31', '14:00', '16:30', 'Em andamento', 28, 'Titular', 'VID-2.4', '2.4.1'],
+    ['2.4.3', 'Estudo', 'Provas', 'Provas de Química & Biologia: Orgânica, Equilíbrio, Genética e Fisiologia', '2027-03-01', '2027-09-15', '16:30', '18:30', 'Não iniciado', 15, 'Titular', 'IMG-2.5', '2.4.1'],
     ['2.4.4', 'Estudo', 'Simulados & Erros', 'Maratona de Simulados Cronometrados + Ciclo Erro→FSRS', '2027-07-01', '2027-11-20', '08:00', '13:00', 'Não iniciado', 10, 'Titular', 'VID-2.5', '2.4.2'],
 
     // Pilar 3: Empreender (10 tasks)
@@ -184,7 +190,7 @@ export function buildSeedTasks(): TaskItem[] {
     if (sub.includes('Foguete')) return 'Equipe Foguete';
     if (sub.includes('CubeSat')) return 'Laboratório CubeSat';
     if (p === 'Gestão' || p === 'Artes') return 'Empresa MN · Estúdio 3D';
-    if (p === 'Estudo') return 'Universidade & Preparação ITA';
+    if (p === 'Estudo') return 'Universidade & Preparação Provas/ENEM';
     return 'MN Pessoal';
   };
 
@@ -352,7 +358,7 @@ export function buildSeedOrganizations(): OrganizationItem[] {
     },
     {
       id: 'org-6',
-      name: 'Universidade & Trilha ITA / Concursos',
+      name: 'Universidade & Preparação ENEM / Provas',
       orgType: 'Projeto Acadêmico',
       micaelRoles: ['Estudante de Engenharia', 'Monitor de Mecânica'],
       micaelArea: 'Pesquisa & Formação',
@@ -483,7 +489,7 @@ export function buildSeedOkrs(): PersonalOkr[] {
     {
       id: 'okr-1',
       quarter: 'Q1 2027',
-      objective: 'Estabelecer base sólida de estudos ITA/Concursos com retenção acima de 90%',
+      objective: 'Estabelecer base sólida de estudos ENEM Medicina / Provas com retenção acima de 90%',
       keyResults: [
         { id: 'kr-1', title: 'Completar 100% do cofre de resumos LaTeX de Física Mecânica', progress: 72, linkedEap: '2.4.2' },
         { id: 'kr-2', title: 'Manter sequência FSRS de 90 dias consecutivos sem atraso', progress: 45, linkedEap: '2.1.2' },
@@ -506,21 +512,58 @@ export function buildSeedOkrs(): PersonalOkr[] {
 
 export function buildSeedMeals(): MealItem[] {
   return [
-    { id: 'm-1', day: 'Segunda', mealSlot: 'Café da Manhã', foodName: 'Ovos Mexidos + Aveia com Banana (TACO)', grams: 240, kcalPer100g: 165, proteinPer100g: 11, carbsPer100g: 18, fatPer100g: 5.5, isTemplateSeed: true },
-    { id: 'm-2', day: 'Segunda', mealSlot: 'Almoço', foodName: 'Peito de Frango Grelhado + Arroz + Feijão Carioca', grams: 480, kcalPer100g: 148, proteinPer100g: 14.5, carbsPer100g: 17, fatPer100g: 2.3, isTemplateSeed: true },
-    { id: 'm-3', day: 'Segunda', mealSlot: 'Lanche', foodName: 'Iogurte Natural + Whey + Castanha-do-Pará', grams: 230, kcalPer100g: 140, proteinPer100g: 15, carbsPer100g: 9, fatPer100g: 4.5, isTemplateSeed: true },
-    { id: 'm-4', day: 'Segunda', mealSlot: 'Jantar', foodName: 'Patinho Moído + Batata-Doce + Brócolis no Vapor', grams: 420, kcalPer100g: 132, proteinPer100g: 13.5, carbsPer100g: 14, fatPer100g: 2.8, isTemplateSeed: true },
+    // Segunda
+    { id: 'm-1', day: 'Segunda', time: '07:30', mealSlot: 'Café da Manhã', foodName: 'Ovos Mexidos + Aveia com Banana (TACO)', grams: 240, kcalPer100g: 165, proteinPer100g: 11, carbsPer100g: 18, fatPer100g: 5.5, isTemplateSeed: true },
+    { id: 'm-2', day: 'Segunda', time: '12:30', mealSlot: 'Almoço', foodName: 'Peito de Frango Grelhado + Arroz + Feijão Carioca', grams: 480, kcalPer100g: 148, proteinPer100g: 14.5, carbsPer100g: 17, fatPer100g: 2.3, isTemplateSeed: true },
+    { id: 'm-3', day: 'Segunda', time: '16:00', mealSlot: 'Lanche', foodName: 'Iogurte Natural + Whey + Castanha-do-Pará', grams: 230, kcalPer100g: 140, proteinPer100g: 15, carbsPer100g: 9, fatPer100g: 4.5, isTemplateSeed: true },
+    { id: 'm-4', day: 'Segunda', time: '20:00', mealSlot: 'Jantar', foodName: 'Patinho Moído + Batata-Doce + Brócolis no Vapor', grams: 420, kcalPer100g: 132, proteinPer100g: 13.5, carbsPer100g: 14, fatPer100g: 2.8, isTemplateSeed: true },
+    // Terça
+    { id: 'm-5', day: 'Terça', time: '07:30', mealSlot: 'Café da Manhã', foodName: 'Tapioca com Queijo Minas + 2 Ovos Cozidos + Café', grams: 230, kcalPer100g: 172, proteinPer100g: 11.5, carbsPer100g: 19, fatPer100g: 5.2, isTemplateSeed: true },
+    { id: 'm-6', day: 'Terça', time: '12:30', mealSlot: 'Almoço', foodName: 'Tilápia Assada + Arroz Integral + Salada Colorida', grams: 460, kcalPer100g: 134, proteinPer100g: 14, carbsPer100g: 15, fatPer100g: 2.1, isTemplateSeed: true },
+    { id: 'm-7', day: 'Terça', time: '16:00', mealSlot: 'Lanche', foodName: 'Maçã + Pasta de Amendoim Integral + Vitamina Proteica', grams: 240, kcalPer100g: 152, proteinPer100g: 12, carbsPer100g: 16, fatPer100g: 4.8, isTemplateSeed: true },
+    { id: 'm-8', day: 'Terça', time: '20:00', mealSlot: 'Jantar', foodName: 'Omelete de 3 Ovos com Espinafre + Mandioca Cozida', grams: 380, kcalPer100g: 145, proteinPer100g: 11.8, carbsPer100g: 14, fatPer100g: 4.6, isTemplateSeed: true },
+    // Quarta
+    { id: 'm-9', day: 'Quarta', time: '07:30', mealSlot: 'Café da Manhã', foodName: 'Mingau de Aveia Proteico + Morangos + Chia', grams: 260, kcalPer100g: 150, proteinPer100g: 12.5, carbsPer100g: 17, fatPer100g: 3.8, isTemplateSeed: true },
+    { id: 'm-10', day: 'Quarta', time: '12:30', mealSlot: 'Almoço', foodName: 'Bife de Alcatra Grelhado + Feijão Preto + Abóbora', grams: 470, kcalPer100g: 154, proteinPer100g: 15.2, carbsPer100g: 15, fatPer100g: 3.4, isTemplateSeed: true },
+    { id: 'm-11', day: 'Quarta', time: '16:00', mealSlot: 'Lanche', foodName: 'Sanduíche Natural de Frango Desfiado no Pão Integral', grams: 210, kcalPer100g: 168, proteinPer100g: 13, carbsPer100g: 19, fatPer100g: 4.0, isTemplateSeed: true },
+    { id: 'm-12', day: 'Quarta', time: '20:00', mealSlot: 'Jantar', foodName: 'Sopa Creme de Legumes + Peito de Frango em Cubos', grams: 430, kcalPer100g: 112, proteinPer100g: 12.5, carbsPer100g: 11, fatPer100g: 2.0, isTemplateSeed: true },
+    // Quinta
+    { id: 'm-13', day: 'Quinta', time: '07:30', mealSlot: 'Café da Manhã', foodName: 'Pão Integral com Ricota + Ovos Mexidos + Mamão', grams: 250, kcalPer100g: 158, proteinPer100g: 11, carbsPer100g: 18, fatPer100g: 4.2, isTemplateSeed: true },
+    { id: 'm-14', day: 'Quinta', time: '12:30', mealSlot: 'Almoço', foodName: 'Frango ao Curry Leve + Arroz Basmati + Couve Refogada', grams: 460, kcalPer100g: 146, proteinPer100g: 14, carbsPer100g: 16.5, fatPer100g: 2.8, isTemplateSeed: true },
+    { id: 'm-15', day: 'Quinta', time: '16:00', mealSlot: 'Lanche', foodName: 'Banana com Canela + Iogurte Grego Natural + Granola', grams: 220, kcalPer100g: 155, proteinPer100g: 10.5, carbsPer100g: 20, fatPer100g: 3.6, isTemplateSeed: true },
+    { id: 'm-16', day: 'Quinta', time: '20:00', mealSlot: 'Jantar', foodName: 'Salmão Grelhado + Purê de Batata-Doce + Aspargos', grams: 400, kcalPer100g: 162, proteinPer100g: 14.8, carbsPer100g: 13, fatPer100g: 5.5, isTemplateSeed: true },
+    // Sexta
+    { id: 'm-17', day: 'Sexta', time: '07:30', mealSlot: 'Café da Manhã', foodName: 'Panqueca de Banana com Aveia e Ovos + Café Preto', grams: 240, kcalPer100g: 168, proteinPer100g: 11.2, carbsPer100g: 21, fatPer100g: 4.5, isTemplateSeed: true },
+    { id: 'm-18', day: 'Sexta', time: '12:30', mealSlot: 'Almoço', foodName: 'Carne de Panela Magra + Arroz + Feijão + Salada Verde', grams: 480, kcalPer100g: 150, proteinPer100g: 14.6, carbsPer100g: 16, fatPer100g: 3.1, isTemplateSeed: true },
+    { id: 'm-19', day: 'Sexta', time: '16:00', mealSlot: 'Lanche', foodName: 'Mix de Oleaginosas + Shake Whey com Cacau', grams: 210, kcalPer100g: 160, proteinPer100g: 15, carbsPer100g: 8, fatPer100g: 6.2, isTemplateSeed: true },
+    { id: 'm-20', day: 'Sexta', time: '20:00', mealSlot: 'Jantar', foodName: 'Wrap Integral de Atum + Folhas + Abacate', grams: 350, kcalPer100g: 148, proteinPer100g: 13.5, carbsPer100g: 13, fatPer100g: 4.8, isTemplateSeed: true },
+    // Sábado
+    { id: 'm-21', day: 'Sábado', time: '08:30', mealSlot: 'Café da Manhã', foodName: 'Cuscuz Nordestino com Ovos Caipiras + Queijo Coalho', grams: 270, kcalPer100g: 175, proteinPer100g: 10.5, carbsPer100g: 22, fatPer100g: 5.0, isTemplateSeed: true },
+    { id: 'm-22', day: 'Sábado', time: '13:00', mealSlot: 'Almoço', foodName: 'Peixe Grelhado com Ervas + Arroz + Vinagrete + Legumes', grams: 480, kcalPer100g: 142, proteinPer100g: 14, carbsPer100g: 16, fatPer100g: 2.6, isTemplateSeed: true },
+    { id: 'm-23', day: 'Sábado', time: '16:30', mealSlot: 'Lanche', foodName: 'Açaí Puro Sem Xarope + Banana + Whey Baunilha', grams: 260, kcalPer100g: 158, proteinPer100g: 11, carbsPer100g: 18, fatPer100g: 4.9, isTemplateSeed: true },
+    { id: 'm-24', day: 'Sábado', time: '20:30', mealSlot: 'Jantar', foodName: 'Pizza Caseira Massa Fina (Frango c/ Catupiry Light) + Salada', grams: 380, kcalPer100g: 188, proteinPer100g: 12, carbsPer100g: 22, fatPer100g: 5.8, isTemplateSeed: true },
+    // Domingo
+    { id: 'm-25', day: 'Domingo', time: '08:30', mealSlot: 'Café da Manhã', foodName: 'Ovos Pochê + Pão de Fermentação Natural + Frutas da Estação', grams: 260, kcalPer100g: 162, proteinPer100g: 10.8, carbsPer100g: 20, fatPer100g: 4.2, isTemplateSeed: true },
+    { id: 'm-26', day: 'Domingo', time: '13:00', mealSlot: 'Almoço', foodName: 'Frango Assado de Domingo + Batatas Rústicas + Salada Tropical', grams: 500, kcalPer100g: 156, proteinPer100g: 14.5, carbsPer100g: 16, fatPer100g: 3.6, isTemplateSeed: true },
+    { id: 'm-27', day: 'Domingo', time: '16:30', mealSlot: 'Lanche', foodName: 'Chá Gelado Natural + Bolo Fit de Banana com Aveia', grams: 200, kcalPer100g: 148, proteinPer100g: 7.5, carbsPer100g: 22, fatPer100g: 3.4, isTemplateSeed: true },
+    { id: 'm-28', day: 'Domingo', time: '19:30', mealSlot: 'Jantar', foodName: 'Caldo Verde Proteico + Torradas Integrais (Meal Prep Semana)', grams: 400, kcalPer100g: 118, proteinPer100g: 11.5, carbsPer100g: 13, fatPer100g: 2.2, isTemplateSeed: true },
   ];
 }
 
 export function buildSeedWorkouts(): WorkoutSession[] {
   return [
-    { id: 'w-1', date: '2026-12-01', modality: 'Resistido', exercise: 'Agachamento Livre', sets: 4, reps: 8, loadKg: 90, rpe: 7.5, isTemplateSeed: true },
-    { id: 'w-2', date: '2026-12-05', modality: 'Resistido', exercise: 'Agachamento Livre', sets: 4, reps: 8, loadKg: 95, rpe: 8, isTemplateSeed: true },
-    { id: 'w-3', date: '2026-12-10', modality: 'Resistido', exercise: 'Agachamento Livre', sets: 4, reps: 8, loadKg: 100, rpe: 8.5, isTemplateSeed: true },
-    { id: 'w-4', date: '2026-12-12', modality: 'Aeróbico Zona 2', exercise: 'Corrida 45 min (FC 138 bpm)', sets: 1, reps: 45, loadKg: 0, rpe: 6, isTemplateSeed: true },
-    { id: 'w-5', date: '2026-12-14', modality: 'Resistido', exercise: 'Supino Reto Barra', sets: 4, reps: 8, loadKg: 76, rpe: 8, isTemplateSeed: true },
-    { id: 'w-6', date: '2026-12-15', modality: 'Mobilidade', exercise: 'Fluxo Torácica + Quadril 20 min', sets: 3, reps: 10, loadKg: 0, rpe: 5, isTemplateSeed: true },
+    { id: 'w-1', date: '2026-12-01', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Agachamento Livre (Histórico)', sets: 4, reps: 8, loadKg: 90, rpe: 7.5, done: true, isTemplateSeed: true },
+    { id: 'w-2', date: '2026-12-05', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Agachamento Livre (Progressão)', sets: 4, reps: 8, loadKg: 95, rpe: 8, done: true, isTemplateSeed: true },
+    { id: 'w-3', date: '2026-12-10', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Agachamento Livre (PR 100kg)', sets: 4, reps: 8, loadKg: 100, rpe: 8.5, done: true, isTemplateSeed: true },
+    { id: 'w-4', date: '2026-12-12', startTime: '07:00', endTime: '07:45', durationMin: 45, modality: 'Aeróbico Zona 2', exercise: 'Corrida 45 min (FC 138 bpm)', sets: 1, reps: 45, loadKg: 0, rpe: 6, done: true, isTemplateSeed: true },
+    // Rotina completa Segunda até Domingo (Semana ativa 14/12 a 20/12 + recorrência semanal)
+    { id: 'w-5', date: '2026-12-14', weekday: 'Segunda', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Treino A · Peito, Ombro & Tríceps (Supino Reto)', sets: 4, reps: 8, loadKg: 76, rpe: 8, done: true, isTemplateSeed: true },
+    { id: 'w-6', date: '2026-12-15', weekday: 'Terça', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Treino B · Pernas & Core (Agachamento + RDL)', sets: 4, reps: 8, loadKg: 100, rpe: 8.5, isTemplateSeed: true },
+    { id: 'w-7', date: '2026-12-16', weekday: 'Quarta', startTime: '06:30', endTime: '07:15', durationMin: 45, modality: 'Aeróbico Zona 2', exercise: 'Corrida Contínua Zona 2 · 6 km (FC 138 bpm)', sets: 1, reps: 45, loadKg: 0, rpe: 6.5, isTemplateSeed: true },
+    { id: 'w-8', date: '2026-12-17', weekday: 'Quinta', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Treino C · Costas & Bíceps (Barra Fixa + Remada)', sets: 4, reps: 10, loadKg: 64, rpe: 8, isTemplateSeed: true },
+    { id: 'w-9', date: '2026-12-18', weekday: 'Sexta', startTime: '06:30', endTime: '07:30', durationMin: 60, modality: 'Resistido', exercise: 'Treino D · Full Body Metabólico & Potência', sets: 4, reps: 10, loadKg: 50, rpe: 8, isTemplateSeed: true },
+    { id: 'w-10', date: '2026-12-19', weekday: 'Sábado', startTime: '08:00', endTime: '09:00', durationMin: 60, modality: 'Aeróbico Zona 2', exercise: 'Pedal / Corrida Longa ao Ar Livre (60 min)', sets: 1, reps: 60, loadKg: 0, rpe: 7, isTemplateSeed: true },
+    { id: 'w-11', date: '2026-12-20', weekday: 'Domingo', startTime: '09:00', endTime: '09:30', durationMin: 30, modality: 'Mobilidade', exercise: 'Descanso Ativo · Mobilidade Torácica, Quadril & Alongamento', sets: 3, reps: 10, loadKg: 0, rpe: 4.5, isTemplateSeed: true },
   ];
 }
 
@@ -904,7 +947,7 @@ export function buildSeedContentPieces(): ContentPiece[] {
       id: 'cp-4',
       deliverableCode: 'IG-02',
       parentCode: 'YT-02',
-      title: 'Carrossel: Algoritmo FSRS vs. Anki SM-2 para ITA e ENEM',
+      title: 'Carrossel: Algoritmo FSRS vs. Anki SM-2 para ENEM Medicina e Provas',
       technicalSpec: 'Gráfico de curva de esquecimento R(t), Estabilidade S e Dificuldade D + Ciclo de Erros.',
       format: 'Carrossel',
       platform: 'Instagram',
@@ -913,7 +956,7 @@ export function buildSeedContentPieces(): ContentPiece[] {
       hook: 'Por que revisar menos flashcards aumenta sua nota em Física e Matemática.',
       promise: 'Como converter 1 erro em retenção de 90%.',
       scriptMd: 'SLIDE 1: "Você está revisando demais (e esquecendo na prova)"\nSLIDE 2: Curva do esquecimento R(t) explicada em 10 segundos.\nSLIDE 3: Diferença prática entre SM-2 e FSRS.\nSLIDE 4: O ciclo Erro de Simulado → Flashcard LaTeX.\nSLIDE 5: Como calibrar retenção alvo em 90%.\nSLIDE 6 (CTA): Comente "FSRS" para receber o checklist.',
-      caption: 'Revisão inteligente não é volume bruto: é acertar o intervalo exato antes de esquecer. Veja como aplico FSRS na preparação ITA/Concursos. #estudos #ita #enem #flashcards',
+      caption: 'Revisão inteligente não é volume bruto: é acertar o intervalo exato antes de esquecer. Veja como aplico FSRS na preparação ENEM Medicina e Provas. #estudos #enem #medicina #flashcards',
       cta: 'Comente FSRS para o guia completo.',
       publishDate: '2026-12-19',
       publishTime: '18:30',
@@ -1175,14 +1218,17 @@ export function buildSeedSyllabus(): StudySyllabusItem[] {
     { id: 'syl-e3', track: 'enem', subTrack: 'Natureza', subject: 'Ciências da Natureza', topic: 'Física, Química e Biologia Aplicadas', subtopic: 'Eletrodinâmica, Estequiometria, Ecologia e Genética', priority: 5, incidence: 'Muito Alta', status: 'Questões', accuracyPct: 79, lastReviewDate: '2026-12-14', isTemplateSeed: true },
     { id: 'syl-e4', track: 'enem', subTrack: 'Matemática', subject: 'Matemática e Tecnologias', topic: 'Razão/Proporção, Funções, Geometria e Probabilidade', subtopic: 'Estatística, Análise Combinatória e Geometria Espacial', priority: 5, incidence: 'Muito Alta', status: 'Dominado', accuracyPct: 90, lastReviewDate: '2026-12-14', isTemplateSeed: true },
 
-    // ITA (1ª e 2ª Fase)
-    { id: 'syl-i1', track: 'ita', subTrack: 'Matemática ITA', subject: 'Matemática ITA', topic: 'Números Complexos, Polinômios e Cônicas', subtopic: 'Raízes da Unidade, Girard, Rotação de Eixos e Menelaus/Ceva', priority: 5, incidence: 'Muito Alta', status: 'Questões', accuracyPct: 71, lastReviewDate: '2026-12-14', isTemplateSeed: true },
-    { id: 'syl-i2', track: 'ita', subTrack: 'Matemática ITA', subject: 'Matemática ITA', topic: 'Matrizes, Sistemas, Trigonometria e Combinatória', subtopic: 'Determinantes de Vandermonde e Probabilidade Condicional', priority: 5, incidence: 'Muito Alta', status: 'Flashcards', accuracyPct: 68, lastReviewDate: '2026-12-12', isTemplateSeed: true },
-    { id: 'syl-i3', track: 'ita', subTrack: 'Física ITA', subject: 'Física ITA', topic: 'Dinâmica de Corpos Rígidos, MHS e Termodinâmica', subtopic: 'Momento de Inércia, Referenciais Não-Inerciais e Entropia', priority: 5, incidence: 'Muito Alta', status: 'Questões', accuracyPct: 66, lastReviewDate: '2026-12-14', isTemplateSeed: true },
-    { id: 'syl-i4', track: 'ita', subTrack: 'Física ITA', subject: 'Física ITA', topic: 'Eletromagnetismo, Circuitos RLC, Óptica e Quântica', subtopic: 'Lei de Gauss, Faraday-Lenz, Interferência e Relatividade', priority: 5, incidence: 'Muito Alta', status: 'Flashcards', accuracyPct: 63, lastReviewDate: '2026-12-13', isTemplateSeed: true },
-    { id: 'syl-i5', track: 'ita', subTrack: 'Química ITA', subject: 'Química ITA', topic: 'Termodinâmica Química, Equilíbrio e Eletroquímica', subtopic: 'ΔG = ΔH - TΔS, Tampão, Kps e Equação de Nernst', priority: 5, incidence: 'Muito Alta', status: 'Resumo', accuracyPct: 74, lastReviewDate: '2026-12-11', isTemplateSeed: true },
-    { id: 'syl-i6', track: 'ita', subTrack: 'Química ITA', subject: 'Química ITA', topic: 'Orbitais Moleculares e Mecanismos Orgânicos', subtopic: 'Hibridização, Isomeria Óptica, Polímeros e Radioatividade', priority: 4, incidence: 'Alta', status: 'Teoria', accuracyPct: 65, lastReviewDate: '2026-12-09', isTemplateSeed: true },
-    { id: 'syl-i7', track: 'ita', subTrack: 'Linguagens ITA', subject: 'Português, Obras, Inglês Técnico e Redação', topic: 'Análise das Obras do Edital e Discursiva ITA', subtopic: 'Gramática Normativa Rigorosa e Inglês Instrumental', priority: 4, incidence: 'Alta', status: 'Resumo', accuracyPct: 80, lastReviewDate: '2026-12-10', isTemplateSeed: true },
+    // ENEM 2027 · Medicina (Trilha Pesquisada de Alta Incidência)
+    ...buildEnemMedicinaSyllabusItems(),
+
+    // Provas (Vestibulares, Provas Discursivas & Avaliações)
+    { id: 'syl-p1', track: 'prova', subTrack: 'Matemática', subject: 'Matemática — Provas', topic: 'Funções, Polinômios, Logaritmos e Geometria Analítica', subtopic: 'Estudo de gráficos, sistemas lineares e cônicas', priority: 5, incidence: 'Muito Alta', status: 'Questões', accuracyPct: 76, lastReviewDate: '2026-12-14', isTemplateSeed: true },
+    { id: 'syl-p2', track: 'prova', subTrack: 'Matemática', subject: 'Matemática — Provas', topic: 'Trigonometria, Combinatória e Probabilidade', subtopic: 'Permutações, probabilidade condicional e estatística', priority: 5, incidence: 'Muito Alta', status: 'Flashcards', accuracyPct: 72, lastReviewDate: '2026-12-12', isTemplateSeed: true },
+    { id: 'syl-p3', track: 'prova', subTrack: 'Física', subject: 'Física — Provas', topic: 'Mecânica, Dinâmica, Energia e Termodinâmica', subtopic: 'Leis de Newton, Trabalho, Gases Ideais e Ciclos', priority: 5, incidence: 'Muito Alta', status: 'Questões', accuracyPct: 70, lastReviewDate: '2026-12-14', isTemplateSeed: true },
+    { id: 'syl-p4', track: 'prova', subTrack: 'Física', subject: 'Física — Provas', topic: 'Eletrodinâmica, Eletromagnetismo e Óptica', subtopic: 'Circuitos, Faraday-Lenz, Lentes e Ondulatória', priority: 5, incidence: 'Muito Alta', status: 'Flashcards', accuracyPct: 68, lastReviewDate: '2026-12-13', isTemplateSeed: true },
+    { id: 'syl-p5', track: 'prova', subTrack: 'Química', subject: 'Química — Provas', topic: 'Físico-Química, Equilíbrio e Eletroquímica', subtopic: 'Estequiometria, pH, Tampão, Pilhas e Eletrólise', priority: 5, incidence: 'Muito Alta', status: 'Resumo', accuracyPct: 74, lastReviewDate: '2026-12-11', isTemplateSeed: true },
+    { id: 'syl-p6', track: 'prova', subTrack: 'Biologia', subject: 'Biologia — Provas', topic: 'Fisiologia Humana, Genética e Ecologia', subtopic: 'Sistemas corporais, Leis de Mendel e Ciclos Biogeoquímicos', priority: 5, incidence: 'Muito Alta', status: 'Questões', accuracyPct: 82, lastReviewDate: '2026-12-13', isTemplateSeed: true },
+    { id: 'syl-p7', track: 'prova', subTrack: 'Linguagens', subject: 'Português, Interpretação e Redação', topic: 'Argumentação, Coesão e Análise Textual', subtopic: 'Estrutura dissertativa, repertório e interpretação crítica', priority: 4, incidence: 'Alta', status: 'Resumo', accuracyPct: 84, lastReviewDate: '2026-12-10', isTemplateSeed: true },
   ];
 }
 
@@ -1191,7 +1237,7 @@ export function buildSeedStudyNotes(): StudyNote[] {
     {
       id: 'note-1',
       title: 'Dinâmica de Corpos Rígidos e Rolamento sem Deslizamento',
-      tagPath: 'Estudo::ITA::Física::Mecânica',
+      tagPath: 'Estudo::Provas::Física::Mecânica',
       cuesMd: '- Condição de rolamento puro?\n- Teorema dos Eixos Paralelos (Steiner)\n- Energia cinética total',
       contentMd: 'Para um corpo rígido rolando sem deslizar sobre uma superfície plana:\n\n$$v_{\\text{cm}} = \\omega R \\quad \\text{e} \\quad a_{\\text{cm}} = \\alpha R$$\n\nO **Teorema de Steiner** relaciona o momento de inércia em um eixo paralelo:\n\n$$I = I_{\\text{cm}} + M d^2$$\n\nA energia cinética total combina translação e rotação:\n\n$$K = \\frac{1}{2} M v_{\\text{cm}}^2 + \\frac{1}{2} I_{\\text{cm}} \\omega^2$$\n\nConexões relacionadas: [[Termodinâmica e Entropia]] e [[Equação de Nernst e Pilhas]].',
       summaryMd: 'Em planos inclinados, a aceleração depende do fator geométrico $k = I_{\\text{cm}} / (MR^2)$: $a = \\frac{g\\sin\\theta}{1 + k}$.',
@@ -1201,7 +1247,7 @@ export function buildSeedStudyNotes(): StudyNote[] {
     {
       id: 'note-2',
       title: 'Equação de Nernst e Espontaneidade Eletroquímica',
-      tagPath: 'Estudo::ITA::Química::Eletroquímica',
+      tagPath: 'Estudo::Provas::Química::Eletroquímica',
       cuesMd: '- Relação ΔG e E?\n- Forma simplificada a 298 K\n- Quando a pilha atinge equilíbrio?',
       contentMd: 'A energia livre de Gibbs relaciona-se à força eletromotriz por:\n\n$$\\Delta G = -n F E$$\n\nA **Equação de Nernst** ajusta o potencial fora das condições padrão:\n\n$$E = E^\\circ - \\frac{RT}{nF} \\ln Q \\approx E^\\circ - \\frac{0{,}0592}{n} \\log_{10} Q \\quad (298\\text{ K})$$\n\nNo equilíbrio químico, $E = 0$ e $Q = K$, logo $E^\\circ = \\frac{0{,}0592}{n}\\log_{10} K$. Veja também [[Dinâmica de Corpos Rígidos e Rolamento sem Deslizamento]].',
       summaryMd: 'Sempre conferir o número de elétrons $n$ balanceados na semirreação global antes de aplicar Nernst.',
@@ -1225,7 +1271,7 @@ export function buildSeedFlashcards(): Flashcard[] {
   return [
     {
       id: 'fc-1',
-      deckName: 'ITA · Física',
+      deckName: 'Provas · Física',
       cardType: 'latex',
       frontText: 'Qual a aceleração do centro de massa de um corpo rígido rolando sem deslizar em um plano inclinado de ângulo $\\theta$?',
       backText: '$$a_{\\text{cm}} = \\frac{g \\sin\\theta}{1 + \\frac{I_{\\text{cm}}}{MR^2}}$$\nOnde $k = I_{\\text{cm}}/(MR^2)$ vale $2/5$ (esfera maciça) e $1/2$ (cilindro maciço).',
@@ -1253,7 +1299,7 @@ export function buildSeedFlashcards(): Flashcard[] {
     },
     {
       id: 'fc-3',
-      deckName: 'ITA · Química',
+      deckName: 'Provas · Química',
       cardType: 'latex',
       frontText: 'Escreva a Equação de Nernst a 298 K e a condição de espontaneidade termodinâmica.',
       backText: '$$E = E^\\circ - \\frac{0{,}0592}{n}\\log_{10} Q$$\nEspontâneo quando $E > 0 \\iff \\Delta G = -nFE < 0$.',
@@ -1421,7 +1467,7 @@ export function buildSeedFlashcards(): Flashcard[] {
       deckName: 'Inglês · Leitura (Reading)',
       cardType: 'basic',
       englishSkill: 'reading',
-      frontText: 'Interprete a ideia central do parágrafo (padrão ENEM/ITA):\n"Spaced repetition leverages the forgetting curve by scheduling reviews right before memory decay accelerates, maximizing long-term retention with minimal study time."',
+      frontText: 'Interprete a ideia central do parágrafo (padrão ENEM/Provas):\n"Spaced repetition leverages the forgetting curve by scheduling reviews right before memory decay accelerates, maximizing long-term retention with minimal study time."',
       backText: 'A repetição espaçada aproveita a curva do esquecimento agendando revisões logo antes de a memória decair rapidamente, maximizando a retenção de longo prazo com o mínimo de tempo.\n• leverages = aproveita/alavanca · decay = declínio/queda.',
       phonetic: '/speɪst ˌrɛpəˈtɪʃən ˈlɛvərɪdʒɪz ðə fərˈɡɛtɪŋ kɜːrv/',
       vocabularyHint: 'leverage = alavancar · schedule = agendar · decay = decaimento',
@@ -1484,6 +1530,7 @@ export function buildSeedFlashcards(): Flashcard[] {
       lastReviewAt: '2026-12-14',
       isTemplateSeed: true,
     },
+    ...buildEnemMedicinaFlashcards(),
   ];
 }
 
@@ -1512,14 +1559,14 @@ export function buildSeedExamAttempts(): ExamAttempt[] {
     },
     {
       id: 'ex-2',
-      track: 'ITA',
-      title: 'Simulado ITA 1ª Fase — Exatas',
+      track: 'Prova',
+      title: 'Simulado ENEM Dia 2 — Natureza & Matemática (Medicina)',
       date: '2026-12-06',
-      totalQuestions: 48,
-      correctCount: 34,
-      wrongCount: 11,
-      blankCount: 3,
-      durationMin: 240,
+      totalQuestions: 90,
+      correctCount: 74,
+      wrongCount: 16,
+      blankCount: 0,
+      durationMin: 300,
       cebraspePenalty: false,
       essayScores: null,
       isTemplateSeed: true,
@@ -1546,7 +1593,7 @@ export function buildSeedMistakes(): MistakeLog[] {
     {
       id: 'err-1',
       date: '2026-12-13',
-      origin: 'ITA',
+      origin: 'Prova',
       subject: 'Física',
       topic: 'Eletromagnetismo (Faraday-Lenz)',
       questionText: 'Espira retangular entra em campo magnético uniforme B com velocidade v; determinar sentido da corrente induzida e força magnética resultante.',
@@ -1562,15 +1609,15 @@ export function buildSeedMistakes(): MistakeLog[] {
     {
       id: 'err-2',
       date: '2026-12-12',
-      origin: 'ITA',
-      subject: 'Matemática',
-      topic: 'Números Complexos e Raízes da Unidade',
-      questionText: 'Encontrar a soma dos módulos das raízes de z⁵ - 32 = 0 situadas no 1º e 2º quadrantes.',
-      myAnswer: 'Soma vetorial igual a zero',
-      correctAnswer: '6 (3 raízes de módulo 2 no semiplano superior incluindo z=2)',
+      origin: 'ENEM',
+      subject: 'Biologia',
+      topic: 'Fisiologia Renal & Osmorregulação (ADH)',
+      questionText: 'Ação do hormônio antidiurético (ADH) nos túbulos renais em situação de desidratação.',
+      myAnswer: 'Marquei que o ADH aumenta a filtração glomerular',
+      correctAnswer: 'ADH aumenta a permeabilidade do túbulo coletor à água, concentrando a urina',
       rootCause: 'Interpretação',
-      resolutionLatex: '|z_k| = \\sqrt[5]{32} = 2, \\quad \\theta_k = \\frac{2\\pi k}{5}',
-      correctionRule: 'Diferenciar soma das raízes (sempre 0) de soma dos MÓDULOS das raízes; desenhar o polígono regular no plano de Argand-Gauss.',
+      resolutionLatex: '\\text{ADH (neuro-hipófise)} \\implies \\uparrow \\text{aquaporinas no túbulo coletor}',
+      correctionRule: 'Diferenciar ADH (reabsorção de água no ducto coletor) de Aldosterona (reabsorção de Na+ e excreção de K+).',
       linkedFlashcardId: null,
       status: 'Aberto',
       isTemplateSeed: true,
@@ -1733,12 +1780,12 @@ export function buildSeedMindMaps(): MindMapDoc[] {
   return [
     {
       id: 'mm-free-1',
-      title: 'Termodinâmica ITA — Mapa Conceitual',
+      title: 'Termodinâmica & Provas — Mapa Conceitual',
       mode: 'freeform',
       rootFilterPillarId: 'all',
       layoutType: 'horizontal',
       nodes: [
-        { id: 'n-root', label: 'Termodinâmica ITA', parentId: null, x: 40, y: 180, color: '#6366F1', notes: 'Resumo visual para 1ª e 2ª fase.' },
+        { id: 'n-root', label: 'Termodinâmica — Provas', parentId: null, x: 40, y: 180, color: '#6366F1', notes: 'Resumo visual para provas e ENEM.' },
         { id: 'n-1', label: '1ª Lei: ΔU = Q - W', parentId: 'n-root', x: 320, y: 60, color: '#10B981', isLatex: true },
         { id: 'n-2', label: '2ª Lei & Entropia: ΔS ≥ ∫ dQ/T', parentId: 'n-root', x: 320, y: 180, color: '#F59E0B', isLatex: true },
         { id: 'n-3', label: 'Ciclo de Carnot: η = 1 - T_f/T_q', parentId: 'n-root', x: 320, y: 300, color: '#EF4444', isLatex: true },
@@ -1781,7 +1828,7 @@ export function buildSeedAlarms(): AlarmItem[] {
   return [
     { id: 'alm-1', label: 'Acordar & Treino Zona 2 / Resistido', timeHhmm: '06:00', repeatDays: [1, 2, 3, 4, 5], isEnabled: true, soundId: 'chime', volume: 80, snoozeMin: 5, pillarId: 'pillar-planejamento', taskId: 'task-7', tags: ['Manhã', 'Saúde'], isTemplateSeed: true },
     { id: 'alm-2', label: 'Revisão Diária Flashcards FSRS', timeHhmm: '08:00', repeatDays: [0, 1, 2, 3, 4, 5, 6], isEnabled: true, soundId: 'zen', volume: 75, snoozeMin: 10, pillarId: 'pillar-estudo', taskId: 'task-12', tags: ['Estudo', 'FSRS'], isTemplateSeed: true },
-    { id: 'alm-3', label: 'Bloco Profundo ITA / Concursos (90m)', timeHhmm: '08:30', repeatDays: [1, 2, 3, 4, 5], isEnabled: true, soundId: 'pulse', volume: 70, snoozeMin: 10, pillarId: 'pillar-estudo', taskId: 'task-17', tags: ['Foco'], isTemplateSeed: true },
+    { id: 'alm-3', label: 'Bloco Profundo ENEM Medicina / Provas (90m)', timeHhmm: '08:30', repeatDays: [1, 2, 3, 4, 5], isEnabled: true, soundId: 'pulse', volume: 70, snoozeMin: 10, pillarId: 'pillar-estudo', taskId: 'task-17', tags: ['Foco'], isTemplateSeed: true },
     { id: 'alm-4', label: 'Sprint Comercial, CRM & Produtos MN', timeHhmm: '14:00', repeatDays: [1, 3, 5], isEnabled: true, soundId: 'chime', volume: 75, snoozeMin: 10, pillarId: 'pillar-gestao', taskId: 'task-22', tags: ['Gestão'], isTemplateSeed: true },
     { id: 'alm-5', label: 'Bloco Engenharia — CAD / Simulação Veículos', timeHhmm: '16:00', repeatDays: [1, 2, 3, 4, 5], isEnabled: true, soundId: 'radar', volume: 85, snoozeMin: 15, pillarId: 'pillar-engenharia', taskId: 'task-40', tags: ['Engenharia'], isTemplateSeed: true },
     { id: 'alm-6', label: 'Meal Prep & Revisão Semanal MN', timeHhmm: '18:00', repeatDays: [0], isEnabled: false, soundId: 'zen', volume: 65, snoozeMin: 15, pillarId: 'pillar-planejamento', taskId: 'task-6', tags: ['Domingo'], isTemplateSeed: true },
@@ -1972,6 +2019,15 @@ export function createSeededWorkspace(id = 'ws-seeded', name = 'MN Completo (Liv
     mistakeLogs: buildSeedMistakes(),
     uniCourses: buildSeedUniCourses(),
     externalCourses: buildSeedExternalCourses(),
+    studyCategories: [],
+    studyCategoryOverrides: {},
+    studySessionLogs: buildDefaultStudySessions(),
+    studyPrepConfig: buildDefaultStudyPrepConfig(),
+    enemMedicinaProgress: {
+      watchedLessonIds: ['enem-bio-ecologia', 'enem-mat-basica-estatistica'],
+      answeredQuestions: {},
+      completedPhaseIds: ['med-p1'],
+    },
     mindMaps: buildSeedMindMaps(),
     alarms: buildSeedAlarms(),
     productsServices: buildSeedProductsServices(),
@@ -2084,11 +2140,11 @@ export function buildSeedCurriculum() {
       },
       {
         id: 'edu-2',
-        institution: 'Preparação de Alta Performance (ITA / Concursos / ENEM)',
+        institution: 'Preparação de Alta Performance (ENEM 2027 Medicina / Provas / Concursos)',
         degree: 'Trilha Estruturada com Repetição Espaçada FSRS & Caderno de Erros',
         period: '2026 – 2027',
         status: 'Em curso',
-        details: 'Matemática, Física e Química nível ITA, além de Engenharia e TI para concursos de nível superior.',
+        details: 'Ciências da Natureza, Matemática, Redação Nota 1000, Provas e Engenharia/TI para concursos.',
       },
     ],
     projects: [
@@ -2162,7 +2218,7 @@ export function buildSeedCurriculum() {
       {
         id: 'ach-2',
         title: 'Sistema de Estudo Científico FSRS & LaTeX',
-        issuer: 'Trilha ITA / Concursos',
+        issuer: 'Trilha ENEM Medicina / Provas',
         year: '2026',
         description: 'Implementação de revisão espaçada com meta de 90% de retenção e taxonomia de causa raiz no Caderno de Erros.',
       },
@@ -2225,6 +2281,11 @@ export function createEmptyWorkspace(id = 'ws-empty', name = 'Meu Espaço MN (Do
     mistakeLogs: [],
     uniCourses: [],
     externalCourses: [],
+    studyCategories: [],
+    studyCategoryOverrides: {},
+    studySessionLogs: [],
+    studyPrepConfig: buildDefaultStudyPrepConfig(),
+    enemMedicinaProgress: { watchedLessonIds: [], answeredQuestions: {}, completedPhaseIds: [] },
     mindMaps: [],
     alarms: [],
     productsServices: [],

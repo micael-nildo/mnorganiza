@@ -21,6 +21,40 @@ import {
   calcCmvRecipe,
   calcExamScore,
 } from './engineeringCalc';
+import { createMicaelHoursPdfDocument } from './micaelReportPdf';
+import {
+  ENEM_LESSON_DIAGRAM_MAP,
+  ENEM_SIMULADOS,
+  ENEM_WEEKLY_SCHEDULE,
+  getAllQuestionsForEnemLesson,
+} from '../data/enemStudyExtras';
+import {
+  CONCURSO_SIMULADOS,
+  CONCURSO_STUDY_MODULES,
+  CONCURSO_STUDY_SCHEDULE,
+  OPEN_CONCURSOS_CATALOG,
+} from '../data/concursosData';
+import { getDiagramSvgMarkup } from './studyVisualDiagrams';
+import {
+  analyzeEnemEssayLocal,
+  buildVisualSummaryHtml,
+  createSummaryPdfDocument,
+  estimateEnemTriScore,
+} from './studyExport';
+import {
+  buildMonthGridMonToSun,
+  buildYearOverview,
+  getMealsForDay,
+  getMondayOfWeek,
+  getWeekDatesMonToSun,
+  getWorkoutsForDay,
+  moveMealToDayOrTime,
+  moveWorkoutToDateOrTime,
+  shiftTaskToDate,
+  shiftTaskToTimeSlot,
+  WEEKDAYS_PT,
+} from './cronogramaHelpers';
+import { createSeededWorkspace } from '../data/seedData';
 
 test('scheduleMath computes duration, hours/day, total hours and weekly margin', () => {
   assert.equal(calcDurationDays('2026-12-15', '2026-12-24'), 10);
@@ -90,7 +124,7 @@ test('FSRS schedules reviews cleanly and converts mistakes in 1 click', () => {
     {
       id: 'm1',
       date: '2026-12-15',
-      origin: 'ITA',
+      origin: 'Prova',
       subject: 'Física',
       topic: 'Eletromagnetismo',
       questionText: 'Calcule o fluxo magnético',
@@ -211,6 +245,8 @@ import {
   buildDefaultMicaelTimeLogs,
   aggregateMicaelWorkedHours,
   formatFirebaseAuthError,
+  buildMicaelHoursReportCsv,
+  buildMicaelHoursReportFilename,
 } from './mnLogic';
 
 test('MN v2.0 logic: folder providers, subtask auto-progress, Gantt cascade, bulk alarms, products & Micael hours', () => {
@@ -438,8 +474,22 @@ import {
   applyGlobalTextReplace,
   buildVehicleThreeMonthSchedule,
   buildAnimationOneMonthSchedule,
+  captureDeletedItemsIntoTrash,
+  restoreTrashItemFromWorkspace,
+  restoreAllTrashItems,
+  permanentlyDeleteTrashItem,
+  emptyWorkspaceTrash,
+  computeStudyEvolutionStats,
 } from './mnLogic';
 import { createEmptyWorkspace } from '../data/seedData';
+import {
+  ENEM_2027_LESSONS,
+  ENEM_2027_ESSAY_THEMES,
+  ENEM_MEDICINA_PHASES,
+  buildEnemMedicinaFlashcards,
+  buildDefaultStudySessions,
+  buildDefaultStudyPrepConfig,
+} from '../data/enemMedicina2027';
 
 test('normalizeModuleOrder preserves custom order, deduplicates, and appends missing modules', () => {
   const custom = normalizeModuleOrder(['configuracoes', 'estudos', 'configuracoes', 'engenharia']);
@@ -667,6 +717,404 @@ test('formatFirebaseAuthError maps common Firebase Auth codes to clear Portugues
   assert.match(formatFirebaseAuthError({ code: 'auth/popup-closed-by-user' }), /fechada antes de concluir/i);
   assert.match(formatFirebaseAuthError({ code: 'auth/unauthorized-domain' }), /não está autorizado/i);
   assert.match(formatFirebaseAuthError(new Error('auth/network-request-failed')), /Falha de conexão/i);
+});
+
+test('buildMicaelHoursReportCsv and buildMicaelHoursReportFilename build consolidated UTF-8 BOM CSV with metrics and breakdowns', () => {
+  assert.equal(buildMicaelHoursReportFilename('csv', '2026-12-17'), 'relatorio-horas-micael-2026-12-17.csv');
+  assert.equal(buildMicaelHoursReportFilename('pdf', '2026-12-17'), 'relatorio-horas-micael-2026-12-17.pdf');
+
+  const logs = [
+    { id: '1', date: '2026-12-17', hours: 3.5, tag: 'CAD 3D', organization: 'Equipe Carro', product: 'Carro', notes: 'Chassi, suspensão e "FEA"' },
+    { id: '2', date: '2026-12-10', hours: 2.0, tag: 'Gestão', organization: 'Empresa MN', product: 'MN Organiza', notes: 'Planejamento' },
+  ];
+  const analytics = aggregateMicaelWorkedHours({
+    timeLogs: logs,
+    tasks: [],
+    subtasks: [],
+    includeSchedule: false,
+    referenceDate: '2026-12-17',
+  });
+  const csv = buildMicaelHoursReportCsv({
+    analytics,
+    logs,
+    workspaceName: 'MN Completo',
+    filtersLabel: 'Sem filtros',
+    includeSchedule: false,
+    generatedAt: '2026-12-17 10:25:00',
+  });
+
+  assert.equal(csv.startsWith('\uFEFF'), true);
+  assert.match(csv, /RESUMO EXECUTIVO/);
+  assert.match(csv, /Hoje \(Dia\),3\.50 h/);
+  assert.match(csv, /Total Geral,5\.50 h/);
+  assert.match(csv, /HORAS POR ETIQUETA/);
+  assert.match(csv, /CAD 3D,3\.50,63\.6%/);
+  assert.match(csv, /HORAS POR ORGANIZAÇÃO/);
+  assert.match(csv, /Equipe Carro,3\.50,63\.6%/);
+  assert.match(csv, /HORAS POR PRODUTO/);
+  assert.match(csv, /EVOLUÇÃO POR MÊS/);
+  assert.match(csv, /"Chassi, suspensão e ""FEA"""/);
+});
+
+test('createMicaelHoursPdfDocument generates a valid compressed multi-section PDF document', () => {
+  const logs = buildDefaultMicaelTimeLogs('2026-12-17');
+  const analytics = aggregateMicaelWorkedHours({
+    timeLogs: logs,
+    tasks: [],
+    subtasks: [],
+    includeSchedule: false,
+    referenceDate: '2026-12-17',
+  });
+  const doc = createMicaelHoursPdfDocument({
+    analytics,
+    logs,
+    workspaceName: 'MN Completo',
+    filtersLabel: 'Sem filtros (todos os dados)',
+    includeSchedule: false,
+    generatedAt: '17/12/2026 10:25',
+    referenceDate: '2026-12-17',
+  });
+
+  const buffer = Buffer.from(doc.output('arraybuffer'));
+  assert.equal(buffer.subarray(0, 5).toString('ascii'), '%PDF-');
+  assert.ok(buffer.byteLength > 2000, `Expected PDF > 2000 bytes, got ${buffer.byteLength}`);
+  assert.ok(doc.getNumberOfPages() >= 1);
+});
+
+test('custom modules integrate with normalizeModuleOrder and Trash Bin captures, restores, and permanently deletes items', () => {
+  const customMod = {
+    id: 'custom-mod-iot',
+    name: 'Laboratório IoT',
+    description: 'Sensores e telemetria',
+    icon: 'Cpu',
+    colorHex: '#06B6D4',
+    items: [
+      {
+        id: 'citem-1',
+        title: 'Calibrar IMU MPU-6050',
+        content: 'Offsets X/Y/Z',
+        tag: 'Hardware',
+        done: false,
+        updatedAt: '2026-12-17T10:00:00.000Z',
+      },
+    ],
+    createdAt: '2026-12-17T10:00:00.000Z',
+  };
+
+  const orderWithCustom = normalizeModuleOrder(['custom-mod-iot', 'dashboard', 'deleted-mod'], [customMod]);
+  assert.equal(orderWithCustom[0], 'custom-mod-iot');
+  assert.equal(orderWithCustom.includes('deleted-mod'), false);
+  assert.equal(orderWithCustom.length, 16);
+
+  const wsPrev = createEmptyWorkspace('ws-trash-test', 'Teste Lixeira');
+  wsPrev.customModules = [customMod];
+  wsPrev.moduleOrder = orderWithCustom;
+  wsPrev.tasks = [
+    {
+      id: 't-del-1',
+      eapCode: '9.1',
+      pillar: 'Engenharia',
+      subtopic: 'Telemetria',
+      title: 'Testar rádio LoRa',
+      description: '',
+      startDate: '2026-12-17',
+      endDate: '2026-12-18',
+      startTime: '09:00',
+      endTime: '11:00',
+      status: 'Em andamento',
+      progress: 30,
+      assigneeName: 'Micael Nildo',
+      deliverableCode: '',
+      dependencyCode: '',
+      tags: [],
+    },
+  ];
+
+  // 1. Delete a task + custom module note -> both land in trashItems automatically
+  const wsAfterItemDel = captureDeletedItemsIntoTrash(
+    wsPrev,
+    {
+      ...wsPrev,
+      tasks: [],
+      customModules: [{ ...customMod, items: [] }],
+    },
+    '2026-12-17T11:00:00.000Z',
+  );
+  assert.equal(wsAfterItemDel.trashItems?.length, 2);
+  assert.ok(wsAfterItemDel.trashItems?.some((t) => t.entityKey === 'tasks' && t.itemId === 't-del-1'));
+  assert.ok(wsAfterItemDel.trashItems?.some((t) => t.entityKey === 'customModuleItems' && t.itemId === 'citem-1'));
+
+  // 2. Delete the custom module itself -> captured in trash too
+  const wsAfterModDel = captureDeletedItemsIntoTrash(
+    wsAfterItemDel,
+    {
+      ...wsAfterItemDel,
+      customModules: [],
+      moduleOrder: normalizeModuleOrder(wsAfterItemDel.moduleOrder, []),
+    },
+    '2026-12-17T11:05:00.000Z',
+  );
+  assert.equal(wsAfterModDel.trashItems?.length, 3);
+
+  // 3. Restore a single task from trash
+  const taskTrash = wsAfterModDel.trashItems!.find((t) => t.itemId === 't-del-1')!;
+  const afterRestoreTask = restoreTrashItemFromWorkspace(wsAfterModDel, taskTrash.id);
+  assert.equal(afterRestoreTask.workspace.tasks.length, 1);
+  assert.equal(afterRestoreTask.workspace.tasks[0].title, 'Testar rádio LoRa');
+  assert.equal(afterRestoreTask.workspace.trashItems?.length, 2);
+
+  // 4. Restore all remaining items (custom module + its child note re-attach cleanly)
+  const afterRestoreAll = restoreAllTrashItems(afterRestoreTask.workspace);
+  assert.equal(afterRestoreAll.count, 2);
+  assert.equal(afterRestoreAll.workspace.trashItems?.length, 0);
+  assert.equal(afterRestoreAll.workspace.customModules?.length, 1);
+  assert.equal(afterRestoreAll.workspace.customModules?.[0].items.length, 1);
+  assert.equal(afterRestoreAll.workspace.moduleOrder?.includes('custom-mod-iot'), true);
+
+  // 5. Permanently delete single item and empty trash
+  const trashedAgain = captureDeletedItemsIntoTrash(afterRestoreAll.workspace, {
+    ...afterRestoreAll.workspace,
+    tasks: [],
+    customModules: [],
+  });
+  assert.equal(trashedAgain.trashItems?.length, 2);
+  const afterPermOne = permanentlyDeleteTrashItem(trashedAgain, trashedAgain.trashItems![0].id);
+  assert.equal(afterPermOne.trashItems?.length, 1);
+  const afterEmpty = emptyWorkspaceTrash(afterPermOne);
+  assert.equal(afterEmpty.trashItems?.length, 0);
+});
+
+test('ENEM 2027 Medicina dataset has 12 complete modules with YouTube lessons, summaries, flashcards, and 5-option ENEM questions', () => {
+  assert.equal(ENEM_2027_LESSONS.length, 12);
+  assert.equal(ENEM_MEDICINA_PHASES.length, 4);
+  assert.ok(ENEM_2027_ESSAY_THEMES.length >= 4);
+
+  for (const lesson of ENEM_2027_LESSONS) {
+    assert.ok(lesson.youtubeUrl.startsWith('https://www.youtube.com/'), `Invalid YouTube URL in ${lesson.id}`);
+    assert.ok(lesson.summaryPoints.length >= 2, `Missing summary in ${lesson.id}`);
+    assert.ok(lesson.flashcards.length >= 1, `Missing flashcards in ${lesson.id}`);
+    assert.equal(lesson.question.options.length, 5, `Question must have 5 options A-E in ${lesson.id}`);
+    assert.ok(lesson.question.correctIndex >= 0 && lesson.question.correctIndex <= 4);
+    assert.ok(lesson.question.explanation.length > 20);
+  }
+
+  const cards = buildEnemMedicinaFlashcards();
+  assert.ok(cards.length >= 12);
+  assert.ok(cards.every((c) => c.deckName === 'ENEM 2027 · Medicina'));
+});
+
+test('computeStudyEvolutionStats calculates hours, accuracy, streak, daily series, and Trash captures studyCategories & studySessionLogs', () => {
+  const sessions = buildDefaultStudySessions();
+  const prepConfig = buildDefaultStudyPrepConfig();
+  const stats = computeStudyEvolutionStats({
+    sessions,
+    syllabusItems: [],
+    flashcards: buildEnemMedicinaFlashcards(),
+    enemProgress: {
+      watchedLessonIds: ['enem-bio-ecologia', 'enem-mat-basica-estatistica', 'enem-qui-estequiometria'],
+      answeredQuestions: {},
+      completedPhaseIds: ['med-p1'],
+    },
+    totalEnemLessons: ENEM_2027_LESSONS.length,
+    prepConfig,
+    referenceDate: '2026-12-15',
+  });
+
+  assert.ok(stats.totalHours > 0);
+  assert.ok(stats.accuracyPct > 0 && stats.accuracyPct <= 100);
+  assert.equal(stats.dailySeries.length, 14);
+  assert.equal(stats.enemCompletionPct, 25); // 3/12 = 25%
+  assert.ok(stats.bySubject.length >= 3);
+
+  // Trash capture & restore for studyCategories and studySessionLogs
+  const ws = createEmptyWorkspace('ws-study-trash', 'Teste Estudos');
+  ws.studyCategories = [
+    {
+      id: 'scat-bio',
+      name: 'Resumo e Grafo · Biologia',
+      description: 'Conexões de Fisiologia e Ecologia',
+      icon: 'BookOpen',
+      colorHex: '#10B981',
+      items: [],
+      createdAt: '2026-12-15',
+    },
+  ];
+  ws.studySessionLogs = [sessions[0]];
+
+  const afterDel = captureDeletedItemsIntoTrash(ws, {
+    ...ws,
+    studyCategories: [],
+    studySessionLogs: [],
+  });
+  assert.equal(afterDel.trashItems?.length, 2);
+  assert.ok(afterDel.trashItems?.some((t) => t.entityKey === 'studyCategories' && t.itemId === 'scat-bio'));
+  assert.ok(afterDel.trashItems?.some((t) => t.entityKey === 'studySessionLogs' && t.itemId === sessions[0].id));
+
+  const restored = restoreAllTrashItems(afterDel);
+  assert.equal(restored.workspace.studyCategories?.length, 1);
+  assert.equal(restored.workspace.studySessionLogs?.length, 1);
+});
+
+test('ENEM study extras provide 36 post-lesson questions, 12 SVG visual diagrams, weekly schedule, and 3 timed simulados', () => {
+  let totalQuestions = 0;
+  for (const lesson of ENEM_2027_LESSONS) {
+    const qs = getAllQuestionsForEnemLesson(lesson.id);
+    assert.equal(qs.length, 3, `Expected 3 questions for ${lesson.id}, got ${qs.length}`);
+    totalQuestions += qs.length;
+    const diagramId = ENEM_LESSON_DIAGRAM_MAP[lesson.id];
+    assert.ok(diagramId, `Missing diagram mapping for ${lesson.id}`);
+    const svg = getDiagramSvgMarkup(diagramId);
+    assert.ok(svg.includes('<svg') && svg.includes('</svg>'), `Invalid SVG markup for ${diagramId}`);
+  }
+  assert.equal(totalQuestions, 36);
+  assert.equal(ENEM_WEEKLY_SCHEDULE.length, 3);
+  assert.equal(ENEM_SIMULADOS.length, 3);
+  assert.ok(ENEM_SIMULADOS.every((s) => s.questions.length >= 9));
+});
+
+test('Concursos dataset provides open registrations catalog, 6 study modules with 18 questions, SVG diagrams, schedule, and 3 simulados', () => {
+  assert.ok(OPEN_CONCURSOS_CATALOG.length >= 9);
+  assert.ok(OPEN_CONCURSOS_CATALOG.some((c) => c.status === 'Inscrições Abertas'));
+  assert.equal(CONCURSO_STUDY_MODULES.length, 6);
+  let totalQ = 0;
+  for (const mod of CONCURSO_STUDY_MODULES) {
+    assert.ok(mod.youtubeUrl.startsWith('https://www.youtube.com/'));
+    assert.equal(mod.questions.length, 3);
+    totalQ += mod.questions.length;
+    const svg = getDiagramSvgMarkup(mod.diagramId);
+    assert.ok(svg.includes('<svg') && svg.includes('</svg>'));
+  }
+  assert.equal(totalQ, 18);
+  assert.equal(CONCURSO_STUDY_SCHEDULE.length, 3);
+  assert.equal(CONCURSO_SIMULADOS.length, 3);
+  assert.ok(CONCURSO_SIMULADOS.some((s) => s.cebraspePenalty));
+});
+
+test('Summary PDF/HTML export, TRI score estimator, and local INEP essay rubric analyzer work deterministically', () => {
+  const sampleLesson = ENEM_2027_LESSONS[0];
+  const payload = {
+    trackLabel: 'ENEM 2027 · Medicina',
+    area: sampleLesson.area,
+    title: sampleLesson.title,
+    youtubeChannel: sampleLesson.youtubeChannel,
+    youtubeTitle: sampleLesson.youtubeTitle,
+    youtubeUrl: sampleLesson.youtubeUrl,
+    durationLabel: sampleLesson.durationLabel,
+    summaryPoints: sampleLesson.summaryPoints,
+    keyFormulaOrRule: sampleLesson.keyFormulaOrRule,
+    trapAlert: sampleLesson.enemTrapAlert,
+    diagramId: ENEM_LESSON_DIAGRAM_MAP[sampleLesson.id],
+  };
+
+  const html = buildVisualSummaryHtml(payload);
+  assert.ok(html.includes('<!DOCTYPE html>'));
+  assert.ok(html.includes('<svg'));
+  assert.ok(html.includes(sampleLesson.title));
+
+  const pdfDoc = createSummaryPdfDocument(payload);
+  const pdfBuf = Buffer.from(pdfDoc.output('arraybuffer'));
+  assert.equal(pdfBuf.subarray(0, 5).toString('ascii'), '%PDF-');
+  assert.ok(pdfBuf.byteLength > 1500);
+
+  // TRI rewards coherent accuracy on easy items
+  const coherent = estimateEnemTriScore([
+    { difficulty: 'Fácil (TRI Base)', isCorrect: true },
+    { difficulty: 'Fácil (TRI Base)', isCorrect: true },
+    { difficulty: 'Média (TRI Alvo)', isCorrect: true },
+    { difficulty: 'Difícil', isCorrect: false },
+  ]);
+  const incoherent = estimateEnemTriScore([
+    { difficulty: 'Fácil (TRI Base)', isCorrect: false },
+    { difficulty: 'Fácil (TRI Base)', isCorrect: false },
+    { difficulty: 'Média (TRI Alvo)', isCorrect: true },
+    { difficulty: 'Difícil', isCorrect: true },
+  ]);
+  assert.ok(coherent.estimatedTri > incoherent.estimatedTri);
+
+  // Essay local structural rubric differentiates complete 4-paragraph essay with 5 C5 elements vs short draft
+  const strongEssay = `A Constituição Federal de 1988 assegura a saúde pública como direito de todos. Entretanto, a desinformação científica nas redes sociais compromete vacinas e diagnósticos no Brasil, gerando grave problema social.
+
+Em primeiro lugar, evidencia-se que os algoritmos amplificam notícias falsas. Segundo o filósofo Byung-Chul Han, o excesso informacional enfraquece a análise crítica. Dessa forma, cidadãos acabam expostos a tratamentos sem comprovação científica e a desigualdade sanitária aumenta.
+
+Ademais, a falta de letramento midiático escolar agrava a vulnerabilidade coletiva. Conforme o sociólogo Durkheim, instituições educacionais devem promover coesão e responsabilidade social. Sob essa ótica, sem formação crítica na escola básica, a desinformação se propaga em grupos familiares e sobrecarrega o SUS.
+
+Portanto, cabe ao Ministério da Saúde, órgão responsável pelas políticas nacionais de prevenção, implementar campanhas permanentes de checagem científica e oficinas escolares, por meio de investimentos públicos e parcerias com prefeituras e escolas, a fim de combater a desinformação e ampliar a cobertura vacinal em todo o país.`;
+
+  const strongResult = analyzeEnemEssayLocal('Desafios para combater a desinformação científica e vacinal no Brasil', strongEssay);
+  assert.equal(strongResult.source, 'local_rubric');
+  assert.equal(strongResult.competencies.length, 5);
+  assert.ok(strongResult.totalScore >= 840, `Expected strong essay >= 840, got ${strongResult.totalScore}`);
+  assert.equal(strongResult.c5Checklist.agente, true);
+  assert.equal(strongResult.c5Checklist.acao, true);
+  assert.equal(strongResult.c5Checklist.meioModo, true);
+  assert.equal(strongResult.c5Checklist.finalidade, true);
+
+  const weakResult = analyzeEnemEssayLocal('Desafios para combater a desinformação', 'A gente acha que fake news é uma coisa ruim pra saúde né.');
+  assert.ok(weakResult.totalScore < strongResult.totalScore);
+  assert.ok(weakResult.improvementPoints.length >= 3);
+});
+
+test('Cronograma Mon-Sun helpers cover Segunda to Domingo meals & workouts, drag-and-drop transitions, and 12-month Year overview', () => {
+  const ws = createSeededWorkspace();
+
+  // 2026-12-17 (Quinta) snaps cleanly to Monday 2026-12-14 -> Sunday 2026-12-20
+  assert.equal(getMondayOfWeek('2026-12-17'), '2026-12-14');
+  const week = getWeekDatesMonToSun('2026-12-17');
+  assert.equal(week.length, 7);
+  assert.deepEqual(
+    week.map((w) => w.weekday),
+    [...WEEKDAYS_PT],
+  );
+  assert.equal(week[0].iso, '2026-12-14');
+  assert.equal(week[6].iso, '2026-12-20');
+
+  // Every day Segunda..Domingo has meals and workouts in seeded workspace
+  for (const day of week) {
+    const dayMeals = getMealsForDay(ws.mealPlan, day.iso);
+    const dayWorkouts = getWorkoutsForDay(ws.workouts, day.iso);
+    assert.ok(dayMeals.length >= 4, `Expected >=4 meals on ${day.weekday}, got ${dayMeals.length}`);
+    assert.ok(dayWorkouts.length >= 1, `Expected >=1 workout on ${day.weekday}, got ${dayWorkouts.length}`);
+  }
+
+  // Drag-and-drop task date shift preserves duration in days
+  const sampleTask = ws.tasks[0];
+  const origDays = calcDurationDays(sampleTask.startDate, sampleTask.endDate);
+  const shiftedDate = shiftTaskToDate(sampleTask, '2027-02-10');
+  assert.equal(shiftedDate.startDate, '2027-02-10');
+  assert.equal(calcDurationDays(shiftedDate.startDate!, shiftedDate.endDate!), origDays);
+
+  // Drag-and-drop task time slot shift preserves daily duration
+  const origH = calcHoursPerDay(sampleTask.startTime, sampleTask.endTime);
+  const shiftedTime = shiftTaskToTimeSlot(sampleTask, '14:00');
+  assert.equal(shiftedTime.startTime, '14:00');
+  assert.equal(calcHoursPerDay(shiftedTime.startTime!, shiftedTime.endTime!), origH);
+
+  // Drag-and-drop meal & workout onto another weekday / time slot
+  const movedMeal = moveMealToDayOrTime(ws.mealPlan[0], '2026-12-18', '13:00');
+  assert.equal(movedMeal.day, 'Sexta');
+  assert.equal(movedMeal.time, '13:00');
+  assert.equal(movedMeal.mealSlot, 'Almoço');
+
+  const movedWorkout = moveWorkoutToDateOrTime(ws.workouts[4], '2026-12-19', '17:00');
+  assert.equal(movedWorkout.date, '2026-12-19');
+  assert.equal(movedWorkout.weekday, 'Sábado');
+  assert.equal(movedWorkout.startTime, '17:00');
+
+  // Month grid (Mon -> Sun) & 12-month Year overview
+  const decGrid = buildMonthGridMonToSun(2026, 11);
+  // 2026-12-01 is Tuesday -> offset 1 leading empty cell + 31 days = 32 cells
+  assert.equal(decGrid[0].iso, null);
+  assert.equal(decGrid[1].iso, '2026-12-01');
+  assert.equal(decGrid.length, 32);
+
+  const year2027 = buildYearOverview(2027, ws.tasks, ws.workouts, ws.mealPlan, ws.concursosInscritos);
+  assert.equal(year2027.year, 2027);
+  assert.equal(year2027.months.length, 12);
+  assert.equal(year2027.months[0].name, 'Janeiro');
+  assert.equal(year2027.months[11].name, 'Dezembro');
+  assert.ok(year2027.totalTasks > 0);
+  assert.ok(year2027.totalPlannedHours > 0);
+  assert.ok(year2027.weeklyMealsCount >= 28);
 });
 
 

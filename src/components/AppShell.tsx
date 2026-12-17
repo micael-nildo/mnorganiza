@@ -43,15 +43,16 @@ import { usePlatform } from '../context/PlatformContext';
 import { PILLAR_ICON_MAP, PillarModal } from './PillarModal';
 import { FolderLinkButton } from './FolderLinkButton';
 import { getNextAlarmCountdown, normalizeModuleOrder } from '../utils/mnLogic';
+import { resolveModuleIcon } from '../utils/moduleIcons';
 import type { AlarmItem, ModuleKey, PillarDefinition } from '../types/platform';
 
 export const NAV_ITEMS: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'dashboard', label: 'Painel Principal', icon: LayoutDashboard },
-  { key: 'cronograma', label: 'Cronograma & Kanban', icon: CalendarRange },
+  { key: 'cronograma', label: 'Cronograma', icon: CalendarRange },
   { key: 'mapa_mental', label: 'Mapa Mental', icon: Network },
   { key: 'alarmes', label: 'Relógio & Alarmes', icon: AlarmClock },
   { key: 'planejamento', label: 'Planejamento Pessoal', icon: HeartPulse },
-  { key: 'estudos', label: 'Estudos & FSRS', icon: GraduationCap },
+  { key: 'estudos', label: 'Estudos', icon: GraduationCap },
   { key: 'gestao', label: 'Gestão & CRM', icon: Briefcase },
   { key: 'produtos', label: 'Produtos & Serviços', icon: Package },
   { key: 'orcamento', label: 'Orçamento & BOM', icon: Wallet },
@@ -249,13 +250,52 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     [activeWorkspace.flashcards],
   );
 
-  const orderedNavItems = useMemo(() => {
-    const order = normalizeModuleOrder(activeWorkspace.moduleOrder);
-    const byKey = new Map(NAV_ITEMS.map((item) => [item.key, item]));
-    return order.map((k) => byKey.get(k)!).filter(Boolean);
-  }, [activeWorkspace.moduleOrder]);
+  const allResolvedNavItems = useMemo(() => {
+    const overrides = activeWorkspace.moduleOverrides || {};
+    const customMods = activeWorkspace.customModules || [];
+    const order = normalizeModuleOrder(activeWorkspace.moduleOrder, customMods);
+    const builtinMap = new Map(NAV_ITEMS.map((item) => [item.key, item]));
+    const customMap = new Map(customMods.map((m) => [m.id, m]));
 
-  const activeNav = NAV_ITEMS.find((i) => i.key === activeModule) || NAV_ITEMS[0];
+    return order
+      .map((key) => {
+        const ov = overrides[key];
+        const builtin = builtinMap.get(key);
+        if (builtin) {
+          return {
+            key,
+            label: ov?.label?.trim() || builtin.label,
+            icon: ov?.icon ? resolveModuleIcon(ov.icon, builtin.icon) : builtin.icon,
+            colorHex: ov?.colorHex,
+            hidden: key === 'configuracoes' ? false : Boolean(ov?.hidden),
+            isCustom: false,
+          };
+        }
+        const custom = customMap.get(key);
+        if (custom) {
+          return {
+            key: custom.id,
+            label: ov?.label?.trim() || custom.name,
+            icon: resolveModuleIcon(ov?.icon || custom.icon),
+            colorHex: ov?.colorHex || custom.colorHex,
+            hidden: Boolean(ov?.hidden),
+            isCustom: true,
+          };
+        }
+        return null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [activeWorkspace.moduleOrder, activeWorkspace.moduleOverrides, activeWorkspace.customModules]);
+
+  const orderedNavItems = useMemo(
+    () => allResolvedNavItems.filter((item) => !item.hidden),
+    [allResolvedNavItems],
+  );
+
+  const activeNav =
+    allResolvedNavItems.find((i) => i.key === activeModule) ||
+    orderedNavItems[0] ||
+    NAV_ITEMS[0];
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -366,7 +406,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           {
             id: `err-${Date.now()}`,
             date: '2026-12-15',
-            origin: 'ITA',
+            origin: 'Prova',
             subject: 'Geral',
             topic: quickTitle.trim(),
             questionText: quickTitle.trim(),
@@ -564,7 +604,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <span style={!active && item.colorHex ? { color: item.colorHex } : undefined} className="shrink-0 flex items-center">
+                  <Icon className="w-4 h-4 shrink-0" />
+                </span>
                 {!collapsed && <span className="truncate">{item.label}</span>}
               </button>
             );

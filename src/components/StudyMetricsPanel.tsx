@@ -26,8 +26,8 @@ interface StudyMetricsPanelProps {
 const CHART_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#8B5CF6', '#EF4444'];
 
 const TRACK_LABELS: Record<StudyTrack, string> = {
-  ita: 'ITA',
-  enem: 'ENEM',
+  prova: 'Provas',
+  enem: 'ENEM 2027',
   concurso_medio: 'Conc. Médio',
   concurso_superior: 'Conc. Superior',
   uni: 'Universidade',
@@ -143,7 +143,7 @@ export const StudyMetricsPanel: React.FC<StudyMetricsPanelProps> = ({ workspace,
   }, [workspace.examAttempts]);
 
   const trackProgressData = useMemo(() => {
-    const tracks: StudyTrack[] = ['ita', 'enem', 'concurso_medio', 'concurso_superior', 'uni', 'cursos'];
+    const tracks: StudyTrack[] = ['enem', 'prova', 'concurso_medio', 'concurso_superior', 'uni', 'cursos'];
     return tracks
       .map((tr) => {
         const items = workspace.syllabusItems.filter((s) => s.track === tr);

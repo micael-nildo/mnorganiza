@@ -33,7 +33,7 @@ export const DEFAULT_PILLARS: PillarDefinition[] = [
     name: 'Estudo',
     icon: 'GraduationCap',
     colorHex: '#6366F1',
-    description: 'Resumos Obsidian/LaTeX, flashcards FSRS, Concursos (Médio/Superior), ENEM, ITA, Universidade e Caderno de Erros',
+    description: 'Espaço de estudo, resumos, flashcards FSRS, ENEM 2027 Medicina, Provas, Concursos, Universidade e Cursos',
     enabledModules: ['cronograma', 'kanban', 'mapa_mental', 'alarmes'],
     isCustom: false,
     isArchived: false,
@@ -296,9 +296,20 @@ export interface PersonalOkr {
   isTemplateSeed?: boolean;
 }
 
+export type WeekdayPt =
+  | 'Segunda'
+  | 'Terça'
+  | 'Quarta'
+  | 'Quinta'
+  | 'Sexta'
+  | 'Sábado'
+  | 'Domingo';
+
 export interface MealItem {
   id: string;
   day: string;
+  date?: string;
+  time?: string;
   mealSlot: 'Café da Manhã' | 'Almoço' | 'Lanche' | 'Jantar';
   foodName: string;
   grams: number;
@@ -306,18 +317,25 @@ export interface MealItem {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  doneDates?: string[];
   isTemplateSeed?: boolean;
 }
 
 export interface WorkoutSession {
   id: string;
   date: string;
+  weekday?: WeekdayPt;
+  startTime?: string;
+  endTime?: string;
+  durationMin?: number;
   modality: 'Resistido' | 'Aeróbico Zona 2' | 'Mobilidade';
   exercise: string;
   sets: number;
   reps: number;
   loadKg: number;
   rpe: number;
+  done?: boolean;
+  doneDates?: string[];
   isTemplateSeed?: boolean;
 }
 
@@ -504,7 +522,7 @@ export interface PortfolioItem {
   isTemplateSeed?: boolean;
 }
 
-export type StudyTrack = 'concurso_medio' | 'concurso_superior' | 'enem' | 'ita' | 'uni' | 'cursos';
+export type StudyTrack = 'concurso_medio' | 'concurso_superior' | 'enem' | 'prova' | 'uni' | 'cursos';
 
 export interface StudyChecklist {
   aula: boolean;
@@ -656,7 +674,7 @@ export type MistakeRootCause =
 export interface MistakeLog {
   id: string;
   date: string;
-  origin: 'ENEM' | 'ITA' | 'Concurso' | 'Universidade';
+  origin: 'ENEM' | 'Prova' | 'Concurso' | 'Universidade';
   subject: string;
   topic: string;
   questionText: string;
@@ -856,6 +874,191 @@ export interface MicaelTimeLog {
   isTemplateSeed?: boolean;
 }
 
+export interface CustomModuleNote {
+  id: string;
+  title: string;
+  content: string;
+  linkUrl?: string;
+  tag?: string;
+  done?: boolean;
+  updatedAt: string;
+}
+
+export interface CustomModuleDefinition {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  colorHex: string;
+  folderUrl?: string;
+  items: CustomModuleNote[];
+  createdAt: string;
+}
+
+export interface ModuleOverride {
+  label?: string;
+  icon?: string;
+  colorHex?: string;
+  hidden?: boolean;
+}
+
+export interface StudyCategoryNote {
+  id: string;
+  title: string;
+  content: string;
+  youtubeUrl?: string;
+  linkUrl?: string;
+  tags?: string[];
+  done?: boolean;
+  updatedAt: string;
+}
+
+export interface StudyCategoryDefinition {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  colorHex: string;
+  folderUrl?: string;
+  items: StudyCategoryNote[];
+  createdAt: string;
+}
+
+export interface StudyCategoryOverride {
+  label?: string;
+  description?: string;
+  icon?: string;
+  colorHex?: string;
+  hidden?: boolean;
+  deleted?: boolean;
+}
+
+export interface StudySessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  durationMin: number;
+  subject: string;
+  track: string;
+  questionsTotal: number;
+  questionsCorrect: number;
+  notes?: string;
+  isTemplateSeed?: boolean;
+}
+
+export interface StudyPrepConfig {
+  targetExam: string;
+  targetDate: string;
+  weeklyHoursGoal: number;
+  weeklyQuestionsGoal: number;
+  weeklyEssaysGoal: number;
+  dailyChecklist: Array<{ id: string; label: string; done: boolean }>;
+}
+
+export interface EnemMedicinaProgress {
+  watchedLessonIds: string[];
+  answeredQuestions: Record<string, { selectedIndex: number; isCorrect: boolean }>;
+  completedPhaseIds: string[];
+  completedScheduleIds?: string[];
+}
+
+export interface EssayCompetencyFeedback {
+  id: 'c1' | 'c2' | 'c3' | 'c4' | 'c5';
+  title: string;
+  score: number; // 0, 40, 80, 120, 160, 200
+  status: 'Excelente' | 'Bom' | 'Atenção' | 'Crítico';
+  strengths: string;
+  improvements: string;
+}
+
+export interface EssayCorrectionResult {
+  source: 'ai' | 'local_rubric';
+  totalScore: number; // 0 - 1000
+  summaryFeedback: string;
+  competencies: EssayCompetencyFeedback[];
+  c5Checklist: {
+    agente: boolean;
+    acao: boolean;
+    meioModo: boolean;
+    finalidade: boolean;
+    detalhamento: boolean;
+  };
+  strengthsList: string[];
+  improvementPoints: Array<{
+    area: string;
+    issue: string;
+    suggestion: string;
+  }>;
+  rewriteTip: string;
+  correctedAt: string;
+}
+
+export interface EssaySubmission {
+  id: string;
+  theme: string;
+  title?: string;
+  text: string;
+  date: string;
+  wordCount: number;
+  estimatedLines: number;
+  correction?: EssayCorrectionResult | null;
+}
+
+export interface ConcursoStudyProgress {
+  targetConcursoId: string;
+  watchedModuleIds: string[];
+  completedScheduleIds: string[];
+  answeredQuestions: Record<string, { selectedIndex: number; isCorrect: boolean }>;
+}
+
+export type TrashEntityKey =
+  | 'tasks'
+  | 'subtasks'
+  | 'pillars'
+  | 'chapters'
+  | 'customModules'
+  | 'customModuleItems'
+  | 'studyCategories'
+  | 'studySessionLogs'
+  | 'transactions'
+  | 'bomItems'
+  | 'cmvRecipes'
+  | 'vehicles'
+  | 'productsServices'
+  | 'salesOrders'
+  | 'organizations'
+  | 'teamMembers'
+  | 'micaelTimeLogs'
+  | 'flashcardDecks'
+  | 'flashcards'
+  | 'studyNotes'
+  | 'syllabusItems'
+  | 'concursosInscritos'
+  | 'examAttempts'
+  | 'mistakeLogs'
+  | 'uniCourses'
+  | 'externalCourses'
+  | 'contentPieces'
+  | 'portfolioItems'
+  | 'crmDeals'
+  | 'personalOkrs'
+  | 'mealPlan'
+  | 'workouts'
+  | 'houseRooms'
+  | 'mindMaps'
+  | 'alarms';
+
+export interface TrashItem {
+  id: string;
+  entityKey: TrashEntityKey;
+  entityLabel: string;
+  itemId: string;
+  parentId?: string;
+  title: string;
+  subtitle?: string;
+  deletedAt: string;
+  payload: Record<string, unknown>;
+}
+
 export interface WorkspaceData {
   id: string;
   name: string;
@@ -892,15 +1095,25 @@ export interface WorkspaceData {
   mistakeLogs: MistakeLog[];
   uniCourses: UniCourse[];
   externalCourses?: ExternalCourse[];
+  studyCategories?: StudyCategoryDefinition[];
+  studyCategoryOverrides?: Record<string, StudyCategoryOverride>;
+  studySessionLogs?: StudySessionLog[];
+  studyPrepConfig?: StudyPrepConfig;
+  enemMedicinaProgress?: EnemMedicinaProgress;
+  essaySubmissions?: EssaySubmission[];
+  concursoProgress?: ConcursoStudyProgress;
   mindMaps: MindMapDoc[];
   alarms: AlarmItem[];
   productsServices: ProductServiceItem[];
   salesOrders: SalesOrderItem[];
   curriculum: CurriculumData;
   moduleOrder?: ModuleKey[];
+  moduleOverrides?: Record<string, ModuleOverride>;
+  customModules?: CustomModuleDefinition[];
+  trashItems?: TrashItem[];
 }
 
-export type ModuleKey =
+export type BuiltinModuleKey =
   | 'dashboard'
   | 'cronograma'
   | 'planejamento'
@@ -917,7 +1130,9 @@ export type ModuleKey =
   | 'alarmes'
   | 'configuracoes';
 
-export const DEFAULT_MODULE_ORDER: ModuleKey[] = [
+export type ModuleKey = BuiltinModuleKey | (string & {});
+
+export const DEFAULT_MODULE_ORDER: BuiltinModuleKey[] = [
   'dashboard',
   'cronograma',
   'mapa_mental',

@@ -158,7 +158,7 @@ export const DashboardModule: React.FC = () => {
   const studyRadarData = useMemo(() => {
     const bySubj = new Map<string, { sum: number; count: number }>();
     for (const item of activeWorkspace.syllabusItems) {
-      const key = item.subject.split(' ')[0] + (item.subject.includes('ITA') ? ' ITA' : '');
+      const key = item.subject.split(' ')[0];
       const cur = bySubj.get(key) || { sum: 0, count: 0 };
       cur.sum += item.accuracyPct;
       cur.count += 1;
@@ -351,7 +351,7 @@ export const DashboardModule: React.FC = () => {
     study: (
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Estudos & FSRS Hoje</span>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Estudos Hoje</span>
           <button type="button" onClick={() => rotateKpi('study')} aria-label="Mover cartão Estudos" className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
             <ArrowUpDown className="w-3.5 h-3.5" />
           </button>

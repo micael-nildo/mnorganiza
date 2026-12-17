@@ -1,11 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Calendar,
   Check,
-  CheckSquare,
   ChevronDown,
   ChevronRight,
-  Clock,
   Copy,
   Download,
   Edit3,
@@ -17,12 +14,15 @@ import {
   X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
-import { getPillarHex, type SubtaskItem, type TaskItem, type TaskStatus } from '../types/platform';
 import {
-  calcTaskMetrics,
-  calcWeeklyFreeMargin,
-  parseTimeToHours,
-} from '../utils/scheduleMath';
+  getPillarHex,
+  type MealItem,
+  type SubtaskItem,
+  type TaskItem,
+  type TaskStatus,
+  type WorkoutSession,
+} from '../types/platform';
+import { calcTaskMetrics } from '../utils/scheduleMath';
 import {
   calcSubtaskProgress,
   exportTasksToJson,
@@ -31,13 +31,21 @@ import {
   parseImportedTasks,
   type SubtaskStatusFilter,
 } from '../utils/mnLogic';
+import { getMondayOfWeek } from '../utils/cronogramaHelpers';
 import { EmptyModuleState } from '../components/EmptyModuleState';
 import { FolderLinkButton } from '../components/FolderLinkButton';
 import { TaskDetailDrawer } from '../components/TaskDetailDrawer';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { InteractiveGantt } from '../components/InteractiveGantt';
+import {
+  ScheduleDayView,
+  ScheduleMonthView,
+  ScheduleWeekView,
+  ScheduleYearView,
+  type ScheduleCalendarCommonProps,
+} from '../components/ScheduleCalendarViews';
 
-type ScheduleView = 'kanban' | 'tabela' | 'subtarefas' | 'dia' | 'semana' | 'mes' | 'ano';
+type ScheduleView = 'dia' | 'semana' | 'mes' | 'ano' | 'kanban' | 'gantt' | 'tabela' | 'subtarefas';
 
 const STATUSES: TaskStatus[] = ['Backlog', 'Não iniciado', 'Em andamento', 'Em revisão', 'Concluído'];
 
@@ -83,7 +91,7 @@ interface SubtaskDraftState {
 
 export const ScheduleModule: React.FC = () => {
   const { activeWorkspace, updateWorkspace, importModuleTemplate, activePillarFilter } = usePlatform();
-  const [view, setView] = useState<ScheduleView>('kanban');
+  const [view, setView] = useState<ScheduleView>('semana');
   const [pillarFilter, setPillarFilter] = useState<string>(activePillarFilter || 'Todos');
   const [statusFilter, setStatusFilter] = useState<string>('Todos');
   const [search, setSearch] = useState('');
@@ -110,10 +118,11 @@ export const ScheduleModule: React.FC = () => {
   const [quickSubEndTime, setQuickSubEndTime] = useState('10:00');
   const [quickSubAssignee, setQuickSubAssignee] = useState('Micael Nildo');
 
-  // Date navigation states for Dia / Semana / Mês
+  // Date navigation states for Dia / Semana / Mês / Ano
   const [activeDay, setActiveDay] = useState('2026-12-15');
   const [activeWeekStart, setActiveWeekStart] = useState('2026-12-14');
-  const [activeMonth, setActiveMonth] = useState('2027-01');
+  const [activeMonth, setActiveMonth] = useState('2026-12');
+  const [activeYear, setActiveYear] = useState(2027);
 
   // Task editor drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -332,11 +341,14 @@ export const ScheduleModule: React.FC = () => {
     setDrawerOpen(true);
   };
 
-  const handleInlinePatch = (id: string, patch: Partial<TaskItem>) => {
-    updateWorkspace((ws) => ({
-      ...ws,
-      tasks: ws.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-    }));
+  const handleInlinePatch = (id: string, patch: Partial<TaskItem>, toastMsg?: string) => {
+    updateWorkspace(
+      (ws) => ({
+        ...ws,
+        tasks: ws.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      }),
+      toastMsg,
+    );
   };
 
   const handleDuplicateTask = (task: TaskItem) => {
@@ -461,42 +473,84 @@ export const ScheduleModule: React.FC = () => {
     setImportFeedback('');
   };
 
-  // Week view helpers
-  const weekDays = useMemo(() => {
-    const start = new Date(`${activeWeekStart}T00:00:00Z`);
-    const names = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(start.getTime() + i * 86_400_000);
-      const iso = d.toISOString().slice(0, 10);
-      return { iso, label: `${names[d.getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}` };
-    });
-  }, [activeWeekStart]);
-
-  const weeklyMargin = useMemo(
-    () => calcWeeklyFreeMargin(activeWorkspace.tasks, activeWeekStart),
-    [activeWorkspace.tasks, activeWeekStart],
-  );
-
-  // Month view calendar cells
-  const monthCells = useMemo(() => {
-    const [y, m] = activeMonth.split('-').map(Number);
-    const firstDay = new Date(Date.UTC(y, m - 1, 1));
-    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    const startOffset = firstDay.getUTCDay();
-    const cells: Array<{ iso: string | null; dayNum: number | null }> = [];
-    for (let i = 0; i < startOffset; i++) cells.push({ iso: null, dayNum: null });
-    for (let d = 1; d <= daysInMonth; d++) {
-      const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      cells.push({ iso, dayNum: d });
-    }
-    return cells;
-  }, [activeMonth]);
+  const calendarCommonProps: ScheduleCalendarCommonProps = {
+    tasks: filteredTasks,
+    pillars: activeWorkspace.pillars,
+    meals: activeWorkspace.mealPlan,
+    workouts: activeWorkspace.workouts,
+    exams: activeWorkspace.concursosInscritos,
+    personalProfile: activeWorkspace.personalProfile,
+    onOpenNewTask: openNewTask,
+    onOpenEditTask: openEditTask,
+    onPatchTask: handleInlinePatch,
+    onAddMeal: (meal: Omit<MealItem, 'id'>) => {
+      const created: MealItem = { ...meal, id: `meal-${Date.now()}` };
+      updateWorkspace((ws) => ({ ...ws, mealPlan: [...ws.mealPlan, created] }), `Refeição "${created.foodName}" adicionada.`);
+    },
+    onPatchMeal: (id: string, patch: Partial<MealItem>, toastMsg?: string) => {
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          mealPlan: ws.mealPlan.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+        }),
+        toastMsg,
+      );
+    },
+    onDeleteMeal: (id: string) => {
+      updateWorkspace(
+        (ws) => ({ ...ws, mealPlan: ws.mealPlan.filter((m) => m.id !== id) }),
+        'Refeição removida do cronograma.',
+      );
+    },
+    onAddWorkout: (workout: Omit<WorkoutSession, 'id'>) => {
+      const created: WorkoutSession = { ...workout, id: `w-${Date.now()}` };
+      updateWorkspace((ws) => ({ ...ws, workouts: [...ws.workouts, created] }), `Exercício "${created.exercise}" adicionado.`);
+    },
+    onPatchWorkout: (id: string, patch: Partial<WorkoutSession>, toastMsg?: string) => {
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          workouts: ws.workouts.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+        }),
+        toastMsg,
+      );
+    },
+    onDeleteWorkout: (id: string) => {
+      updateWorkspace(
+        (ws) => ({ ...ws, workouts: ws.workouts.filter((w) => w.id !== id) }),
+        'Exercício removido do cronograma.',
+      );
+    },
+    onToggleWeeklyChecklist: (itemId: string) => {
+      updateWorkspace((ws) => ({
+        ...ws,
+        personalProfile: {
+          ...ws.personalProfile,
+          weeklyReviewChecklist: ws.personalProfile.weeklyReviewChecklist.map((c) =>
+            c.id === itemId ? { ...c, done: !c.done } : c,
+          ),
+        },
+      }));
+    },
+    onSelectDayAndNavigate: (isoDate: string) => {
+      setActiveDay(isoDate);
+      setActiveWeekStart(getMondayOfWeek(isoDate));
+      setActiveMonth(isoDate.slice(0, 7));
+      setActiveYear(Number(isoDate.slice(0, 4)) || 2027);
+      setView('dia');
+    },
+    onSelectMonthAndNavigate: (monthKey: string) => {
+      setActiveMonth(monthKey);
+      setActiveYear(Number(monthKey.slice(0, 4)) || 2027);
+      setView('mes');
+    },
+  };
 
   if (activeWorkspace.tasks.length === 0) {
     return (
       <EmptyModuleState
-        title="Cronograma & Kanban MN vazio"
-        description="Adicione sua primeira tarefa ou importe as 51+ tarefas oficiais (Dez/2026 a Dez/2027) sincronizadas entre Kanban, Tabela, Dia, Semana, Mês e Gantt."
+        title="Cronograma MN vazio"
+        description="Adicione sua primeira tarefa ou importe as 51+ tarefas oficiais (Dez/2026 a Dez/2027) sincronizadas entre Dia, Semana, Mês, Ano, Kanban, Gantt e Tabela."
         primaryLabel="Criar primeira tarefa"
         onCreateFirst={() => openNewTask()}
         onImportTemplate={() => importModuleTemplate('cronograma')}
@@ -506,14 +560,14 @@ export const ScheduleModule: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Header & 7 View Tabs */}
+      {/* Header & 8 Synchronized View Tabs */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Cronograma & Kanban Integrado
+            Cronograma
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            7 visualizações sincronizadas (Arrasta e Solta + Subtarefas + Pastas) · {totals.count} tarefas · {activeWorkspace.subtasks.length} subtarefas · {totals.totalHours.toLocaleString('pt-BR')} h
+            Dia, Semana, Mês e Ano com arrasta e solta, tarefas, alimentação e exercício físico · {totals.count} tarefas · {activeWorkspace.subtasks.length} subtarefas · {totals.totalHours.toLocaleString('pt-BR')} h
           </p>
         </div>
 
@@ -521,19 +575,21 @@ export const ScheduleModule: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80" role="tablist" aria-label="Visualizações do cronograma">
             {(
               [
-                ['kanban', 'Kanban'],
-                ['ano', 'Gantt'],
-                ['tabela', 'Tabela'],
-                ['subtarefas', 'Subtarefas'],
                 ['dia', 'Dia'],
                 ['semana', 'Semana'],
                 ['mes', 'Mês'],
+                ['ano', 'Ano'],
+                ['kanban', 'Kanban'],
+                ['gantt', 'Gantt'],
+                ['tabela', 'Tabela'],
+                ['subtarefas', 'Subtarefas'],
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 role="tab"
+                data-testid={`schedule-tab-${k}`}
                 aria-selected={view === k}
                 onClick={() => setView(k)}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
@@ -1476,263 +1532,53 @@ export const ScheduleModule: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW 2: DIA (Timeboxing 05:00 - 23:30) */}
+      {/* VIEW 2: DIA (Tarefas do Dia + Alimentação + Exercício + Timeline Arrasta e Solta) */}
       {view === 'dia' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-indigo-600" />
-              <h2 className="font-display font-semibold text-base">Grade Diária — Timeboxing 90 min (05:00 às 23:30)</h2>
-            </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="active-day-input" className="text-xs text-slate-500">Data:</label>
-              <input
-                id="active-day-input"
-                type="date"
-                value={activeDay}
-                onChange={(e) => setActiveDay(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
-              />
-            </div>
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {Array.from({ length: 13 }, (_, idx) => {
-              const startH = 5 + idx * 1.5;
-              const endH = startH + 1.5;
-              const fmt = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 === 0 ? '00' : '30'}`;
-              const slotStart = fmt(startH);
-              const slotEnd = fmt(endH);
-
-              const slotTasks = filteredTasks.filter((t) => {
-                if (!(t.startDate <= activeDay && t.endDate >= activeDay)) return false;
-                const ts = parseTimeToHours(t.startTime);
-                const te = parseTimeToHours(t.endTime);
-                return ts < endH && te > startH;
-              });
-
-              return (
-                <div key={slotStart} className="py-2.5 flex flex-col sm:flex-row sm:items-center gap-3">
-                  <div className="w-28 shrink-0 font-mono text-xs text-slate-500 tabular-nums">
-                    {slotStart} – {slotEnd}
-                  </div>
-                  <div className="flex-1 flex flex-wrap items-center gap-2">
-                    {slotTasks.map((t) => (
-                      <div
-                        key={t.id}
-                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs min-w-[260px]"
-                      >
-                        <div>
-                          <button type="button" onClick={() => openEditTask(t)} className="font-semibold text-slate-900 dark:text-white hover:underline text-left">
-                            {t.eapCode} · {t.title}
-                          </button>
-                          <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                            <span style={{ color: getPillarHex(t.pillar, activeWorkspace.pillars) }} className="font-semibold">
-                              {t.pillar}
-                            </span>{' '}
-                            · {t.startTime}–{t.endTime} ({calcTaskMetrics(t).hoursPerDay}h/dia)
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextEnd = Math.min(23.5, parseTimeToHours(t.endTime) + 0.5);
-                            handleInlinePatch(t.id, { endTime: fmt(nextEnd) });
-                          }}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-600 text-[11px] hover:bg-white dark:hover:bg-slate-900 whitespace-nowrap"
-                        >
-                          +30m
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => openNewTask({ startDate: activeDay, endDate: activeDay, startTime: slotStart, endTime: slotEnd })}
-                      className="px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] text-slate-500 hover:text-slate-900 dark:hover:text-white hover:border-slate-400"
-                    >
-                      + Bloco 90m
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <ScheduleDayView
+          {...calendarCommonProps}
+          activeDay={activeDay}
+          onChangeActiveDay={(iso) => {
+            setActiveDay(iso);
+            setActiveWeekStart(getMondayOfWeek(iso));
+            setActiveMonth(iso.slice(0, 7));
+          }}
+        />
       )}
 
-      {/* VIEW 3: SEMANA */}
+      {/* VIEW 3: SEMANA (Segunda a Domingo com Arrasta e Solta) */}
       {view === 'semana' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <label htmlFor="week-start-input" className="text-xs font-medium text-slate-600 dark:text-slate-400">Início da Semana:</label>
-              <input
-                id="week-start-input"
-                type="date"
-                value={activeWeekStart}
-                onChange={(e) => setActiveWeekStart(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
-              />
-            </div>
-            <div className="flex items-center gap-4 text-xs tabular-nums">
-              <span>Alocado: <strong className="font-mono">{weeklyMargin.scheduledHours} h</strong></span>
-              <span className={weeklyMargin.meetsTarget ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-red-600 dark:text-red-400 font-semibold'}>
-                Margem Livre: {weeklyMargin.freeMarginPct}% ({weeklyMargin.meetsTarget ? 'Dentro da meta ≥ 15%' : 'Abaixo da meta de 15%'})
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
-            {weekDays.map((day) => {
-              const dayTasks = filteredTasks.filter((t) => t.startDate <= day.iso && t.endDate >= day.iso);
-              return (
-                <div key={day.iso} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col gap-2 min-h-[260px]">
-                  <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                    <span className="font-mono text-xs font-semibold">{day.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => openNewTask({ startDate: day.iso, endDate: day.iso })}
-                      aria-label={`Adicionar tarefa em ${day.iso}`}
-                      className="text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="space-y-2 flex-1">
-                    {dayTasks.slice(0, 8).map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => openEditTask(t)}
-                        className="w-full text-left p-2 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-indigo-400 transition-colors"
-                      >
-                        <div className="text-[10px] font-semibold" style={{ color: getPillarHex(t.pillar, activeWorkspace.pillars) }}>
-                          {t.pillar} · {t.startTime}
-                        </div>
-                        <div className="text-xs font-medium text-slate-900 dark:text-slate-100 line-clamp-2 mt-0.5">
-                          {t.title}
-                        </div>
-                      </button>
-                    ))}
-                    {dayTasks.length > 8 && (
-                      <div className="text-[11px] text-slate-500 text-center">+{dayTasks.length - 8} tarefas</div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <CheckSquare className="w-4 h-4 text-emerald-600" />
-              <h3 className="font-display font-semibold text-sm">Checklist de Revisão Semanal</h3>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {activeWorkspace.personalProfile.weeklyReviewChecklist.map((item) => (
-                <label key={item.id} className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={item.done}
-                    onChange={() =>
-                      updateWorkspace((ws) => ({
-                        ...ws,
-                        personalProfile: {
-                          ...ws.personalProfile,
-                          weeklyReviewChecklist: ws.personalProfile.weeklyReviewChecklist.map((c) =>
-                            c.id === item.id ? { ...c, done: !c.done } : c,
-                          ),
-                        },
-                      }))
-                    }
-                    className="rounded border-slate-300"
-                  />
-                  <span className={item.done ? 'line-through text-slate-400' : ''}>{item.item}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
+        <ScheduleWeekView
+          {...calendarCommonProps}
+          activeWeekStart={activeWeekStart}
+          onChangeWeekStart={setActiveWeekStart}
+        />
       )}
 
-      {/* VIEW 4: MÊS */}
+      {/* VIEW 4: MÊS (Calendário Mensal com Arrasta e Solta) */}
       {view === 'mes' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-indigo-600" />
-              <h2 className="font-display font-semibold text-base">Calendário Mensal — Marcos, Provas e Entregas</h2>
-            </div>
-            <input
-              type="month"
-              aria-label="Selecionar mês"
-              value={activeMonth}
-              onChange={(e) => setActiveMonth(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
-            />
-          </div>
-
-          <div className="grid grid-cols-7 gap-2 text-center text-xs font-medium text-slate-500">
-            {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => (
-              <div key={d} className="py-1">{d}</div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-2">
-            {monthCells.map((cell, idx) => {
-              if (!cell.iso) return <div key={`empty-${idx}`} className="min-h-[96px] rounded-lg bg-slate-50/40 dark:bg-slate-950/30" />;
-              const starts = filteredTasks.filter((t) => t.startDate === cell.iso);
-              const ends = filteredTasks.filter((t) => t.endDate === cell.iso && t.startDate !== cell.iso);
-              const exams = activeWorkspace.concursosInscritos.filter((c) => c.dataProva === cell.iso);
-              return (
-                <div
-                  key={cell.iso}
-                  className="min-h-[96px] rounded-lg border border-slate-200 dark:border-slate-800 p-2 text-left flex flex-col gap-1"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold tabular-nums">{cell.dayNum}</span>
-                    <button
-                      type="button"
-                      onClick={() => openNewTask({ startDate: cell.iso!, endDate: cell.iso! })}
-                      aria-label={`Nova tarefa em ${cell.iso}`}
-                      className="text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                  {exams.map((ex) => (
-                    <div key={ex.id} className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-400 truncate">
-                      Prova: {ex.orgao}
-                    </div>
-                  ))}
-                  {starts.slice(0, 2).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => openEditTask(t)}
-                      className="text-[11px] truncate text-left font-medium text-slate-800 dark:text-slate-200 hover:text-indigo-600"
-                    >
-                      ▸ {t.eapCode} {t.title}
-                    </button>
-                  ))}
-                  {ends.slice(0, 2).map((t) => (
-                    <button
-                      key={`end-${t.id}`}
-                      type="button"
-                      onClick={() => openEditTask(t)}
-                      className="text-[11px] truncate text-left text-emerald-700 dark:text-emerald-400 hover:underline"
-                    >
-                      ✓ Entrega {t.deliverableCode || t.eapCode}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <ScheduleMonthView
+          {...calendarCommonProps}
+          activeMonth={activeMonth}
+          onChangeActiveMonth={setActiveMonth}
+        />
       )}
 
-      {/* VIEW 5: INTERACTIVE GANTT */}
-      {view === 'ano' && <InteractiveGantt tasks={filteredTasks} onOpenTask={openEditTask} />}
+      {/* VIEW 5: ANO (12 Meses + Densidade Anual) */}
+      {view === 'ano' && (
+        <ScheduleYearView
+          activeYear={activeYear}
+          onChangeActiveYear={setActiveYear}
+          tasks={filteredTasks}
+          workouts={activeWorkspace.workouts}
+          meals={activeWorkspace.mealPlan}
+          exams={activeWorkspace.concursosInscritos}
+          onSelectMonth={calendarCommonProps.onSelectMonthAndNavigate}
+          onSelectDay={calendarCommonProps.onSelectDayAndNavigate}
+        />
+      )}
+
+      {/* VIEW 6: INTERACTIVE GANTT */}
+      {view === 'gantt' && <InteractiveGantt tasks={filteredTasks} onOpenTask={openEditTask} />}
 
       {/* Upgraded Task Detail Drawer (Folder Links + Subtasks + Dependencies) */}
       <TaskDetailDrawer open={drawerOpen} task={editingTask} onClose={() => setDrawerOpen(false)} />

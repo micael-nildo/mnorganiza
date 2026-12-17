@@ -17,6 +17,7 @@ import { StudyModule } from './modules/StudyModule';
 import { MindMapModule } from './modules/MindMapModule';
 import { AlarmsModule } from './modules/AlarmsModule';
 import { SettingsModule } from './modules/SettingsModule';
+import { CustomModuleView } from './modules/CustomModuleView';
 import { BeforeAfterSlider } from './components/BeforeAfterSlider';
 import { Viewer3D } from './components/Viewer3D';
 import { createSeededWorkspace } from './data/seedData';
@@ -132,7 +133,7 @@ const PublicPortfolioView: React.FC<{ slug: string }> = ({ slug }) => {
 };
 
 const PlatformRouter: React.FC = () => {
-  const { sessionMode, showOnboarding, activeModule } = usePlatform();
+  const { sessionMode, showOnboarding, activeModule, activeWorkspace } = usePlatform();
 
   if (sessionMode === 'loading') {
     return (
@@ -182,8 +183,11 @@ const PlatformRouter: React.FC = () => {
         return <AlarmsModule />;
       case 'configuracoes':
         return <SettingsModule />;
-      default:
+      default: {
+        const isCustom = (activeWorkspace.customModules || []).some((m) => m.id === activeModule);
+        if (isCustom) return <CustomModuleView moduleId={activeModule} />;
         return <DashboardModule />;
+      }
     }
   };
 

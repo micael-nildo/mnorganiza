@@ -22,6 +22,8 @@ import {
   Check,
   Clock,
   Edit3,
+  FileSpreadsheet,
+  FileText,
   Filter,
   Layers,
   Package,
@@ -35,8 +37,11 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import {
   aggregateMicaelWorkedHours,
+  buildMicaelHoursReportCsv,
+  buildMicaelHoursReportFilename,
   getTodayIsoLocal,
 } from '../utils/mnLogic';
+import { downloadMicaelHoursPdf } from '../utils/micaelReportPdf';
 import type { MicaelTimeLog } from '../types/platform';
 
 type TimeGranularity = 'day' | 'week' | 'month' | 'year' | 'summary';
@@ -98,6 +103,7 @@ export const MicaelHoursPanel: React.FC = () => {
   const [formProduct, setFormProduct] = useState('Aeronave RC');
   const [formNotes, setFormNotes] = useState('');
   const [formError, setFormError] = useState('');
+  const [exportFeedback, setExportFeedback] = useState<string | null>(null);
 
   const timeLogs = useMemo(() => activeWorkspace.micaelTimeLogs || [], [activeWorkspace.micaelTimeLogs]);
 
@@ -271,6 +277,55 @@ export const MicaelHoursPanel: React.FC = () => {
     );
   };
 
+  const activeFiltersLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (filterTag !== 'ALL') parts.push(`Etiqueta: ${filterTag}`);
+    if (filterOrg !== 'ALL') parts.push(`Organização: ${filterOrg}`);
+    if (filterProduct !== 'ALL') parts.push(`Produto: ${filterProduct}`);
+    return parts.length > 0 ? parts.join(' · ') : 'Sem filtros (todos os dados)';
+  }, [filterTag, filterOrg, filterProduct]);
+
+  const showTemporaryExportFeedback = (message: string) => {
+    setExportFeedback(message);
+    window.setTimeout(() => {
+      setExportFeedback((prev) => (prev === message ? null : prev));
+    }, 5000);
+  };
+
+  const handleExportCsv = () => {
+    const filename = buildMicaelHoursReportFilename('csv');
+    const csv = buildMicaelHoursReportCsv({
+      analytics,
+      logs: sortedLogs,
+      workspaceName: activeWorkspace.name,
+      filtersLabel: activeFiltersLabel,
+      includeSchedule,
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showTemporaryExportFeedback(`Relatório CSV consolidado exportado: ${filename}`);
+  };
+
+  const handleExportPdf = () => {
+    const { filename, pageCount } = downloadMicaelHoursPdf({
+      analytics,
+      logs: sortedLogs,
+      workspaceName: activeWorkspace.name,
+      filtersLabel: activeFiltersLabel,
+      includeSchedule,
+    });
+    showTemporaryExportFeedback(
+      `Relatório PDF consolidado exportado (${pageCount} ${pageCount === 1 ? 'página' : 'páginas'}): ${filename}`,
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="micael-hours-panel">
       {/* KPI Strip: Dia, Semana, Mês, Ano e Total */}
@@ -352,71 +407,71 @@ export const MicaelHoursPanel: React.FC = () => {
       </div>
 
       {/* Filter & Actions Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-            <Filter className="w-3.5 h-3.5 text-cyan-500" /> Filtros:
-          </span>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
+              <Filter className="w-3.5 h-3.5 text-cyan-500" /> Filtros:
+            </span>
 
-          <select
-            aria-label="Filtrar por etiqueta"
-            value={filterTag}
-            onChange={(e) => setFilterTag(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
-          >
-            <option value="ALL">Todas as etiquetas</option>
-            {analytics.availableTags.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrar por organização"
-            value={filterOrg}
-            onChange={(e) => setFilterOrg(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
-          >
-            <option value="ALL">Todas as organizações</option>
-            {analytics.availableOrganizations.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrar por produto"
-            value={filterProduct}
-            onChange={(e) => setFilterProduct(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
-          >
-            <option value="ALL">Todos os produtos</option>
-            {analytics.availableProducts.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilterTag('ALL');
-                setFilterOrg('ALL');
-                setFilterProduct('ALL');
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700"
+            <select
+              aria-label="Filtrar por etiqueta"
+              value={filterTag}
+              onChange={(e) => setFilterTag(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
             >
-              <RotateCcw className="w-3 h-3" /> Limpar
-            </button>
-          )}
-        </div>
+              <option value="ALL">Todas as etiquetas</option>
+              {analytics.availableTags.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+            <select
+              aria-label="Filtrar por organização"
+              value={filterOrg}
+              onChange={(e) => setFilterOrg(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
+            >
+              <option value="ALL">Todas as organizações</option>
+              {analytics.availableOrganizations.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filtrar por produto"
+              value={filterProduct}
+              onChange={(e) => setFilterProduct(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
+            >
+              <option value="ALL">Todos os produtos</option>
+              {analytics.availableProducts.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterTag('ALL');
+                  setFilterOrg('ALL');
+                  setFilterProduct('ALL');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700"
+              >
+                <RotateCcw className="w-3 h-3" /> Limpar
+              </button>
+            )}
+          </div>
+
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
             <input
               type="checkbox"
               checked={includeSchedule}
@@ -425,16 +480,63 @@ export const MicaelHoursPanel: React.FC = () => {
             />
             Somar tarefas do Cronograma
           </label>
+        </div>
 
-          <button
-            type="button"
-            onClick={openNewForm}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold shadow-xs transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" /> Registrar Horas
-          </button>
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Relatório consolidado ({analytics.totals.entriesCount} registros · {formatHours(analytics.totals.allTimeHours)} no recorte atual)
+          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              data-testid="btn-export-micael-csv"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Exportar CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              data-testid="btn-export-micael-pdf"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> Exportar PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={openNewForm}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" /> Registrar Horas
+            </button>
+          </div>
         </div>
       </div>
+
+      {exportFeedback && (
+        <div
+          role="status"
+          data-testid="micael-export-feedback"
+          className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-800 dark:text-emerald-200"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            {exportFeedback}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExportFeedback(null)}
+            aria-label="Fechar aviso de exportação"
+            className="p-0.5 text-emerald-700 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Inline Add / Edit Form */}
       {showForm && (

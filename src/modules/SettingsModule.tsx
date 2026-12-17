@@ -15,19 +15,31 @@ import {
   ArrowUpToLine,
   Check,
   Download,
+  Edit3,
   Eraser,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FolderPlus,
   GripVertical,
   Layers,
   LogOut,
+  Plus,
   Replace,
   RotateCcw,
   Search,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { NAV_ITEMS } from '../components/AppShell';
+import { TrashBinSection } from '../components/TrashBinSection';
+import {
+  MODULE_COLOR_PRESETS,
+  MODULE_ICON_OPTIONS,
+  resolveModuleIcon,
+} from '../utils/moduleIcons';
 import {
   BULK_PAGE_OPTIONS,
   applyGlobalTextReplace,
@@ -39,6 +51,7 @@ import {
   DEFAULT_MODULE_ORDER,
   type BudgetTransaction,
   type ContentPiece,
+  type CustomModuleDefinition,
   type ModuleKey,
   type ProductServiceItem,
   type TaskStatus,
@@ -51,11 +64,38 @@ const SortableModuleRow: React.FC<{
   index: number;
   total: number;
   label: string;
+  colorHex?: string;
+  isHidden: boolean;
+  isCustom: boolean;
+  canHide: boolean;
+  isEditing: boolean;
   Icon: React.ComponentType<{ className?: string }>;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onMoveTop: () => void;
-}> = ({ moduleKey, index, total, label, Icon, onMoveUp, onMoveDown, onMoveTop }) => {
+  onToggleHidden: () => void;
+  onToggleEdit: () => void;
+  onOpen?: () => void;
+  onDeleteCustom?: () => void;
+}> = ({
+  moduleKey,
+  index,
+  total,
+  label,
+  colorHex,
+  isHidden,
+  isCustom,
+  canHide,
+  isEditing,
+  Icon,
+  onMoveUp,
+  onMoveDown,
+  onMoveTop,
+  onToggleHidden,
+  onToggleEdit,
+  onOpen,
+  onDeleteCustom,
+}) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: moduleKey });
   const style = { transform: CSS.Transform.toString(transform), transition };
 
@@ -63,9 +103,16 @@ const SortableModuleRow: React.FC<{
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-xs"
+      data-testid={`module-row-${moduleKey}`}
+      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition-colors ${
+        isEditing
+          ? 'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30'
+          : isHidden
+            ? 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-100/60 dark:bg-slate-950/30 opacity-75'
+            : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+      }`}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"
           {...attributes}
@@ -75,11 +122,84 @@ const SortableModuleRow: React.FC<{
         >
           <GripVertical className="w-4 h-4" />
         </button>
-        <span className="font-mono text-[11px] text-slate-400 w-5 tabular-nums">{String(index + 1).padStart(2, '0')}</span>
-        <Icon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-        <span className="font-medium text-slate-900 dark:text-slate-100 truncate">{label}</span>
+        <span className="font-mono text-[11px] text-slate-400 w-5 tabular-nums shrink-0">
+          {String(index + 1).padStart(2, '0')}
+        </span>
+        <span
+          style={colorHex ? { color: colorHex } : undefined}
+          className={colorHex ? 'shrink-0 flex items-center' : 'text-indigo-600 dark:text-indigo-400 shrink-0 flex items-center'}
+        >
+          <Icon className="w-4 h-4 shrink-0" />
+        </span>
+        <span
+          className={`font-medium truncate ${
+            isHidden ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'
+          }`}
+        >
+          {label}
+        </span>
+        {isCustom && (
+          <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold shrink-0">
+            Novo
+          </span>
+        )}
+        {isHidden && (
+          <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[10px] font-semibold shrink-0">
+            Oculto
+          </span>
+        )}
       </div>
+
       <div className="flex items-center gap-1 shrink-0">
+        {isCustom && onOpen && (
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={`Abrir módulo ${label}`}
+            title="Abrir módulo"
+            className="p-1 rounded border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onToggleEdit}
+          aria-label={`Editar módulo ${label}`}
+          title="Editar nome, ícone e cor"
+          className={`p-1 rounded border transition-colors ${
+            isEditing
+              ? 'border-indigo-500 bg-indigo-600 text-white'
+              : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={!canHide}
+          onClick={onToggleHidden}
+          aria-label={isHidden ? `Exibir módulo ${label}` : `Ocultar módulo ${label}`}
+          title={!canHide ? 'Configurações permanece sempre visível' : isHidden ? 'Exibir no menu lateral' : 'Ocultar do menu lateral'}
+          className={`p-1 rounded border disabled:opacity-30 transition-colors ${
+            isHidden
+              ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+              : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          {isHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+        </button>
+        {isCustom && onDeleteCustom && (
+          <button
+            type="button"
+            onClick={onDeleteCustom}
+            aria-label={`Excluir módulo ${label}`}
+            title="Mover módulo para a Lixeira"
+            className="p-1 rounded border border-rose-200 dark:border-rose-900 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           type="button"
           disabled={index === 0}
@@ -133,16 +253,43 @@ export const SettingsModule: React.FC = () => {
     exportJsonBackup,
     importJsonBackup,
     updateWorkspace,
+    setActiveModule,
   } = usePlatform();
 
   const [newWsName, setNewWsName] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  // Module Order DnD
+  // Module Order, Edit, Hide & Custom Module Create
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-  const moduleOrder = useMemo(() => normalizeModuleOrder(activeWorkspace.moduleOrder), [activeWorkspace.moduleOrder]);
+  const customModules = useMemo(() => activeWorkspace.customModules || [], [activeWorkspace.customModules]);
+  const moduleOverrides = useMemo(() => activeWorkspace.moduleOverrides || {}, [activeWorkspace.moduleOverrides]);
+  const moduleOrder = useMemo(
+    () => normalizeModuleOrder(activeWorkspace.moduleOrder, customModules),
+    [activeWorkspace.moduleOrder, customModules],
+  );
   const navMap = useMemo(() => new Map(NAV_ITEMS.map((i) => [i.key, i])), []);
+  const customMap = useMemo(() => new Map(customModules.map((m) => [m.id, m])), [customModules]);
+
+  const [showCreateModule, setShowCreateModule] = useState(false);
+  const [newModName, setNewModName] = useState('');
+  const [newModDesc, setNewModDesc] = useState('');
+  const [newModIcon, setNewModIcon] = useState('FolderKanban');
+  const [newModColor, setNewModColor] = useState('#6366F1');
+  const [newModFolder, setNewModFolder] = useState('');
+
+  const [editingModuleKey, setEditingModuleKey] = useState<ModuleKey | null>(null);
+  const [editModLabel, setEditModLabel] = useState('');
+  const [editModDesc, setEditModDesc] = useState('');
+  const [editModIcon, setEditModIcon] = useState('');
+  const [editModColor, setEditModColor] = useState('#6366F1');
+  const [editModFolder, setEditModFolder] = useState('');
+
+  const hiddenCount = useMemo(
+    () =>
+      moduleOrder.filter((k) => k !== 'configuracoes' && Boolean(moduleOverrides[k]?.hidden)).length,
+    [moduleOrder, moduleOverrides],
+  );
 
   const commitModuleOrder = (nextOrder: ModuleKey[], msg = 'Ordem dos módulos atualizada.') => {
     updateWorkspace((ws) => ({ ...ws, moduleOrder: nextOrder }), msg);
@@ -160,6 +307,157 @@ export const SettingsModule: React.FC = () => {
   const moveModule = (index: number, targetIndex: number) => {
     if (targetIndex < 0 || targetIndex >= moduleOrder.length || index === targetIndex) return;
     commitModuleOrder(arrayMove(moduleOrder, index, targetIndex));
+  };
+
+  const handleToggleModuleHidden = (key: ModuleKey, label: string) => {
+    if (key === 'configuracoes') return;
+    const currentlyHidden = Boolean(moduleOverrides[key]?.hidden);
+    updateWorkspace(
+      (ws) => ({
+        ...ws,
+        moduleOverrides: {
+          ...(ws.moduleOverrides || {}),
+          [key]: {
+            ...(ws.moduleOverrides?.[key] || {}),
+            hidden: !currentlyHidden,
+          },
+        },
+      }),
+      currentlyHidden ? `Módulo "${label}" exibido no menu lateral.` : `Módulo "${label}" ocultado do menu lateral.`,
+    );
+  };
+
+  const handleUnhideAllModules = () => {
+    updateWorkspace((ws) => {
+      const nextOverrides: Record<string, (typeof moduleOverrides)[string]> = {};
+      Object.entries(ws.moduleOverrides || {}).forEach(([k, v]) => {
+        nextOverrides[k] = { ...v, hidden: false };
+      });
+      return { ...ws, moduleOverrides: nextOverrides };
+    }, 'Todos os módulos ocultos foram exibidos novamente.');
+  };
+
+  const handleOpenModuleEditor = (key: ModuleKey) => {
+    if (editingModuleKey === key) {
+      setEditingModuleKey(null);
+      return;
+    }
+    const builtin = navMap.get(key);
+    const custom = customMap.get(key);
+    const ov = moduleOverrides[key];
+    setEditingModuleKey(key);
+    setEditModLabel(ov?.label || custom?.name || builtin?.label || '');
+    setEditModDesc(custom?.description || '');
+    setEditModIcon(ov?.icon || custom?.icon || '');
+    setEditModColor(ov?.colorHex || custom?.colorHex || '#6366F1');
+    setEditModFolder(custom?.folderUrl || '');
+  };
+
+  const handleSaveModuleEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingModuleKey || !editModLabel.trim()) return;
+    const isCustom = customMap.has(editingModuleKey);
+    const cleanLabel = editModLabel.trim();
+
+    updateWorkspace(
+      (ws) => {
+        const nextOverrides = {
+          ...(ws.moduleOverrides || {}),
+          [editingModuleKey]: {
+            ...(ws.moduleOverrides?.[editingModuleKey] || {}),
+            label: cleanLabel,
+            icon: editModIcon || undefined,
+            colorHex: editModColor || undefined,
+          },
+        };
+        const nextCustom = isCustom
+          ? (ws.customModules || []).map((m) =>
+              m.id === editingModuleKey
+                ? {
+                    ...m,
+                    name: cleanLabel,
+                    description: editModDesc.trim(),
+                    icon: editModIcon || m.icon,
+                    colorHex: editModColor || m.colorHex,
+                    folderUrl: editModFolder.trim() || undefined,
+                  }
+                : m,
+            )
+          : ws.customModules;
+        return {
+          ...ws,
+          moduleOverrides: nextOverrides,
+          customModules: nextCustom,
+        };
+      },
+      `Módulo "${cleanLabel}" atualizado.`,
+    );
+    setEditingModuleKey(null);
+  };
+
+  const handleResetBuiltinOverride = (key: ModuleKey) => {
+    updateWorkspace((ws) => {
+      const nextOverrides = { ...(ws.moduleOverrides || {}) };
+      delete nextOverrides[key];
+      return { ...ws, moduleOverrides: nextOverrides };
+    }, 'Configuração padrão do módulo restaurada.');
+    setEditingModuleKey(null);
+  };
+
+  const handleCreateCustomModule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newModName.trim()) return;
+    const id = `custom-mod-${Date.now()}`;
+    const newMod: CustomModuleDefinition = {
+      id,
+      name: newModName.trim(),
+      description: newModDesc.trim(),
+      icon: newModIcon || 'FolderKanban',
+      colorHex: newModColor || '#6366F1',
+      folderUrl: newModFolder.trim() || undefined,
+      items: [],
+      createdAt: new Date().toISOString(),
+    };
+
+    updateWorkspace((ws) => {
+      const nextCustom = [...(ws.customModules || []), newMod];
+      const baseOrder = normalizeModuleOrder(ws.moduleOrder, ws.customModules);
+      const cfgIndex = baseOrder.indexOf('configuracoes');
+      const nextOrder =
+        cfgIndex >= 0
+          ? [...baseOrder.slice(0, cfgIndex), id, ...baseOrder.slice(cfgIndex)]
+          : [...baseOrder, id];
+      return {
+        ...ws,
+        customModules: nextCustom,
+        moduleOrder: nextOrder,
+      };
+    }, `Novo módulo "${newMod.name}" criado no menu lateral.`);
+
+    setNewModName('');
+    setNewModDesc('');
+    setNewModIcon('FolderKanban');
+    setNewModColor('#6366F1');
+    setNewModFolder('');
+    setShowCreateModule(false);
+  };
+
+  const handleDeleteCustomModule = (mod: CustomModuleDefinition) => {
+    if (editingModuleKey === mod.id) setEditingModuleKey(null);
+    updateWorkspace((ws) => {
+      const nextCustom = (ws.customModules || []).filter((m) => m.id !== mod.id);
+      const nextOverrides = { ...(ws.moduleOverrides || {}) };
+      delete nextOverrides[mod.id];
+      return {
+        ...ws,
+        customModules: nextCustom,
+        moduleOverrides: nextOverrides,
+        moduleOrder: normalizeModuleOrder(
+          (ws.moduleOrder || []).filter((k) => k !== mod.id),
+          nextCustom,
+        ),
+      };
+    }, `Módulo "${mod.name}" movido para a Lixeira.`);
   };
 
   // Bulk Edit Across All Pages
@@ -399,44 +697,353 @@ export const SettingsModule: React.FC = () => {
         </p>
       </div>
 
-      {/* SECTION: MODULE ORDER EDITOR */}
+      {/* SECTION: MODULE MANAGER (CREATE, EDIT, HIDE, REORDER) */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display font-semibold text-base flex items-center gap-2">
               <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              Ordem dos Módulos no Menu Lateral
+              Módulos no Menu Lateral (Criar, Editar, Ocultar e Ordenar)
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Arraste pelo ícone ou use as setas para reordenar a barra lateral em tempo real
+              Crie novos módulos, edite nome/ícone/cor, oculte do menu lateral ou arraste para reordenar em tempo real
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => commitModuleOrder([...DEFAULT_MODULE_ORDER], 'Ordem padrão dos módulos restaurada.')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Restaurar Ordem Padrão
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={handleUnhideAllModules}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 text-xs font-medium hover:bg-amber-100"
+              >
+                <Eye className="w-3.5 h-3.5" /> Exibir Ocultos ({hiddenCount})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                commitModuleOrder(
+                  normalizeModuleOrder([...DEFAULT_MODULE_ORDER], customModules),
+                  'Ordem padrão dos módulos restaurada.',
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Restaurar Ordem
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateModule((v) => !v)}
+              data-testid="btn-new-module"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs"
+            >
+              <Plus className="w-3.5 h-3.5" /> Novo Módulo
+            </button>
+          </div>
         </div>
+
+        {/* Create New Custom Module Form */}
+        {showCreateModule && (
+          <form
+            onSubmit={handleCreateCustomModule}
+            data-testid="create-module-form"
+            className="rounded-xl border border-indigo-300 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                Criar Novo Módulo Personalizado
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateModule(false)}
+                aria-label="Fechar criação de módulo"
+                className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">Nome do Módulo</span>
+                <input
+                  type="text"
+                  required
+                  value={newModName}
+                  onChange={(e) => setNewModName(e.target.value)}
+                  placeholder="Ex.: Laboratório IoT, Biblioteca, Viagens..."
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">Link de Pasta / Arquivos (opcional)</span>
+                <input
+                  type="url"
+                  value={newModFolder}
+                  onChange={(e) => setNewModFolder(e.target.value)}
+                  placeholder="https://drive.google.com/..."
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">Descrição</span>
+              <input
+                type="text"
+                value={newModDesc}
+                onChange={(e) => setNewModDesc(e.target.value)}
+                placeholder="Breve objetivo deste novo módulo..."
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <span className="font-semibold text-slate-600 dark:text-slate-300 block">Ícone</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {MODULE_ICON_OPTIONS.slice(0, 18).map((opt) => {
+                    const OptIcon = opt.icon;
+                    const selected = newModIcon === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setNewModIcon(opt.key)}
+                        title={opt.label}
+                        aria-label={`Ícone ${opt.label}`}
+                        className={`p-1.5 rounded-lg border transition-colors ${
+                          selected
+                            ? 'border-indigo-500 bg-indigo-600 text-white'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <OptIcon className="w-3.5 h-3.5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="font-semibold text-slate-600 dark:text-slate-300 block">Cor de Destaque</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {MODULE_COLOR_PRESETS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setNewModColor(hex)}
+                      aria-label={`Selecionar cor ${hex}`}
+                      className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                        newModColor === hex ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    aria-label="Cor personalizada do novo módulo"
+                    value={newModColor}
+                    onChange={(e) => setNewModColor(e.target.value)}
+                    className="w-7 h-6 rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCreateModule(false)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                data-testid="btn-submit-new-module"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+              >
+                <Check className="w-3.5 h-3.5" /> Criar Módulo
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Inline Edit Form for Selected Module */}
+        {editingModuleKey && (
+          <form
+            onSubmit={handleSaveModuleEdit}
+            data-testid="edit-module-form"
+            className="rounded-xl border border-cyan-300 dark:border-cyan-800 bg-cyan-50/40 dark:bg-cyan-950/20 p-4 space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                Editar Módulo: {editModLabel || editingModuleKey}
+              </h3>
+              <div className="flex items-center gap-2">
+                {!customMap.has(editingModuleKey) && moduleOverrides[editingModuleKey] && (
+                  <button
+                    type="button"
+                    onClick={() => handleResetBuiltinOverride(editingModuleKey)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Restaurar Padrão
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditingModuleKey(null)}
+                  aria-label="Fechar edição de módulo"
+                  className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">Nome exibido no Menu</span>
+                <input
+                  type="text"
+                  required
+                  value={editModLabel}
+                  onChange={(e) => setEditModLabel(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </label>
+
+              <div className="space-y-1">
+                <span className="font-semibold text-slate-600 dark:text-slate-300 block">Cor do Ícone</span>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {MODULE_COLOR_PRESETS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setEditModColor(hex)}
+                      aria-label={`Cor ${hex}`}
+                      className={`w-6 h-6 rounded-full border-2 ${
+                        editModColor === hex ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    aria-label="Cor personalizada do módulo"
+                    value={editModColor}
+                    onChange={(e) => setEditModColor(e.target.value)}
+                    className="w-7 h-6 rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {customMap.has(editingModuleKey) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">Descrição</span>
+                  <input
+                    type="text"
+                    value={editModDesc}
+                    onChange={(e) => setEditModDesc(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">Link de Pasta / Arquivos</span>
+                  <input
+                    type="url"
+                    value={editModFolder}
+                    onChange={(e) => setEditModFolder(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </label>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <span className="font-semibold text-slate-600 dark:text-slate-300 block">Ícone do Módulo</span>
+              <div className="flex flex-wrap gap-1.5">
+                {MODULE_ICON_OPTIONS.map((opt) => {
+                  const OptIcon = opt.icon;
+                  const selected = editModIcon === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setEditModIcon(opt.key)}
+                      title={opt.label}
+                      aria-label={`Escolher ícone ${opt.label}`}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        selected
+                          ? 'border-cyan-600 bg-cyan-600 text-white'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <OptIcon className="w-3.5 h-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingModuleKey(null)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                data-testid="btn-save-module-edit"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+              >
+                <Check className="w-3.5 h-3.5" /> Salvar Alterações
+              </button>
+            </div>
+          </form>
+        )}
 
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleModuleDragEnd}>
           <SortableContext items={moduleOrder} strategy={verticalListSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {moduleOrder.map((key, idx) => {
-                const nav = navMap.get(key);
-                if (!nav) return null;
+                const builtin = navMap.get(key);
+                const custom = customMap.get(key);
+                if (!builtin && !custom) return null;
+                const ov = moduleOverrides[key];
+                const resolvedLabel = ov?.label?.trim() || custom?.name || builtin?.label || key;
+                const resolvedIcon = ov?.icon
+                  ? resolveModuleIcon(ov.icon, builtin?.icon)
+                  : custom
+                    ? resolveModuleIcon(custom.icon)
+                    : builtin!.icon;
+                const resolvedColor = ov?.colorHex || custom?.colorHex;
+                const isHidden = key === 'configuracoes' ? false : Boolean(ov?.hidden);
                 return (
                   <SortableModuleRow
                     key={key}
                     moduleKey={key}
                     index={idx}
                     total={moduleOrder.length}
-                    label={nav.label}
-                    Icon={nav.icon}
+                    label={resolvedLabel}
+                    colorHex={resolvedColor}
+                    isHidden={isHidden}
+                    isCustom={Boolean(custom)}
+                    canHide={key !== 'configuracoes'}
+                    isEditing={editingModuleKey === key}
+                    Icon={resolvedIcon}
                     onMoveUp={() => moveModule(idx, idx - 1)}
                     onMoveDown={() => moveModule(idx, idx + 1)}
                     onMoveTop={() => moveModule(idx, 0)}
+                    onToggleHidden={() => handleToggleModuleHidden(key, resolvedLabel)}
+                    onToggleEdit={() => handleOpenModuleEditor(key)}
+                    onOpen={custom ? () => setActiveModule(custom.id) : undefined}
+                    onDeleteCustom={custom ? () => handleDeleteCustomModule(custom) : undefined}
                   />
                 );
               })}
@@ -444,6 +1051,9 @@ export const SettingsModule: React.FC = () => {
           </SortableContext>
         </DndContext>
       </section>
+
+      {/* SECTION: TRASH BIN (LIXEIRA) */}
+      <TrashBinSection />
 
       {/* SECTION: BULK EDIT ACROSS ALL PAGES */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
@@ -1072,7 +1682,7 @@ export const SettingsModule: React.FC = () => {
                 ['mapa_mental', 'Mapa Mental'],
                 ['alarmes', 'Relógio & Alarmes'],
                 ['portfolio', 'Artes, Portfólio & Animação 1 Mês'],
-                ['estudos', 'Editais Concursos/ENEM/ITA & FSRS'],
+                ['estudos', 'Editais ENEM 2027 Medicina, Provas & FSRS'],
               ] as Array<[ModuleKey, string]>
             ).map(([k, lbl]) => (
               <button

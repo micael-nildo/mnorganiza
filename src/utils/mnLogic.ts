@@ -2,6 +2,9 @@ import {
   DEFAULT_MODULE_ORDER,
   type AlarmItem,
   type CardType,
+  type CustomModuleDefinition,
+  type CustomModuleNote,
+  type EnemMedicinaProgress,
   type EnglishSkill,
   type Flashcard,
   type FlashcardDeck,
@@ -9,9 +12,14 @@ import {
   type ModuleKey,
   type OrganizationItem,
   type ProductServiceItem,
+  type StudyPrepConfig,
+  type StudySessionLog,
+  type StudySyllabusItem,
   type SubtaskItem,
   type TaskItem,
   type TaskStatus,
+  type TrashEntityKey,
+  type TrashItem,
   type WorkspaceData,
 } from '../types/platform';
 
@@ -332,10 +340,15 @@ export function filterSubtasks(
 }
 
 // ============================================================
-// Module Order Normalization
+// Module Order Normalization (Built-in + Custom Modules)
 // ============================================================
-export function normalizeModuleOrder(order?: ModuleKey[]): ModuleKey[] {
-  const validSet = new Set<ModuleKey>(DEFAULT_MODULE_ORDER);
+export function normalizeModuleOrder(
+  order?: ModuleKey[],
+  customModules?: CustomModuleDefinition[],
+): ModuleKey[] {
+  const customIds = (customModules || []).map((m) => m.id);
+  const allValid: ModuleKey[] = [...DEFAULT_MODULE_ORDER, ...customIds];
+  const validSet = new Set<ModuleKey>(allValid);
   const result: ModuleKey[] = [];
   const seen = new Set<ModuleKey>();
 
@@ -347,7 +360,7 @@ export function normalizeModuleOrder(order?: ModuleKey[]): ModuleKey[] {
       }
     }
   }
-  for (const key of DEFAULT_MODULE_ORDER) {
+  for (const key of allValid) {
     if (!seen.has(key)) {
       result.push(key);
       seen.add(key);
@@ -2106,5 +2119,642 @@ export function formatFirebaseAuthError(err: unknown): string {
   return rawMsg || 'Falha ao autenticar com o Google. Tente novamente.';
 }
 
+export function buildMicaelHoursReportFilename(ext: 'csv' | 'pdf', referenceDate = getTodayIsoLocal()): string {
+  const safeDate = (referenceDate || getTodayIsoLocal()).replace(/[^0-9-]/g, '').slice(0, 10) || 'relatorio';
+  return `relatorio-horas-micael-${safeDate}.${ext}`;
+}
 
+export function buildMicaelHoursReportCsv(params: {
+  analytics: MicaelHoursAnalytics;
+  logs: MicaelTimeLog[];
+  workspaceName: string;
+  filtersLabel: string;
+  includeSchedule: boolean;
+  generatedAt?: string;
+}): string {
+  const esc = (val: string | number | undefined | null): string => {
+    const s = String(val ?? '');
+    if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
+  };
+  const row = (cols: Array<string | number | undefined | null>) => cols.map(esc).join(',');
+  const fmtH = (h: number) => Number(h || 0).toFixed(2);
+  const { analytics, logs, workspaceName, filtersLabel, includeSchedule } = params;
+  const generatedAt = params.generatedAt || new Date().toISOString().slice(0, 19).replace('T', ' ');
 
+  const lines: string[] = [
+    row(['RELATÓRIO CONSOLIDADO DE HORAS TRABALHADAS E MÉTRICAS — MICAEL']),
+    row(['Workspace', workspaceName]),
+    row(['Gerado em', generatedAt]),
+    row(['Filtros aplicados', filtersLabel]),
+    row(['Inclui tarefas do Cronograma', includeSchedule ? 'Sim' : 'Não']),
+    '',
+    row(['RESUMO EXECUTIVO (MÉTRICAS)']),
+    row(['Indicador', 'Valor']),
+    row(['Hoje (Dia)', `${fmtH(analytics.totals.todayHours)} h`]),
+    row(['Esta Semana', `${fmtH(analytics.totals.weekHours)} h`]),
+    row(['Este Mês', `${fmtH(analytics.totals.monthHours)} h`]),
+    row(['Este Ano', `${fmtH(analytics.totals.yearHours)} h`]),
+    row(['Total Geral', `${fmtH(analytics.totals.allTimeHours)} h`]),
+    row(['Média por Dia Ativo', `${fmtH(analytics.totals.avgDailyHours)} h`]),
+    row(['Dias Ativos', analytics.totals.activeDays]),
+    row(['Total de Registros Contabilizados', analytics.totals.entriesCount]),
+    '',
+    row(['HORAS POR ETIQUETA']),
+    row(['Etiqueta', 'Horas', 'Participação (%)']),
+    ...analytics.byTag.map((item) => row([item.name, fmtH(item.hours), `${item.pct.toFixed(1)}%`])),
+    '',
+    row(['HORAS POR ORGANIZAÇÃO']),
+    row(['Organização', 'Horas', 'Participação (%)']),
+    ...analytics.byOrganization.map((item) => row([item.name, fmtH(item.hours), `${item.pct.toFixed(1)}%`])),
+    '',
+    row(['HORAS POR PRODUTO']),
+    row(['Produto', 'Horas', 'Participação (%)']),
+    ...analytics.byProduct.map((item) => row([item.name, fmtH(item.hours), `${item.pct.toFixed(1)}%`])),
+    '',
+    row(['EVOLUÇÃO POR DIA (ÚLTIMOS DIAS ATIVOS)']),
+    row(['Data', 'Rótulo', 'Horas']),
+    ...analytics.byDay.map((b) => row([b.key, b.label, fmtH(b.hours)])),
+    '',
+    row(['EVOLUÇÃO POR SEMANA']),
+    row(['Semana ISO', 'Rótulo', 'Horas']),
+    ...analytics.byWeek.map((b) => row([b.key, b.label, fmtH(b.hours)])),
+    '',
+    row(['EVOLUÇÃO POR MÊS']),
+    row(['Ano-Mês', 'Rótulo', 'Horas']),
+    ...analytics.byMonth.map((b) => row([b.key, b.label, fmtH(b.hours)])),
+    '',
+    row(['EVOLUÇÃO POR ANO']),
+    row(['Ano', 'Horas']),
+    ...analytics.byYear.map((b) => row([b.key, fmtH(b.hours)])),
+    '',
+    row(['DIÁRIO DETALHADO DE HORAS REGISTRADAS']),
+    row(['Data', 'Horas', 'Etiqueta', 'Organização', 'Produto', 'Atividade']),
+    ...logs.map((l) => row([l.date, fmtH(l.hours), l.tag, l.organization, l.product, l.notes || ''])),
+  ];
+
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+// ============================================================
+// Automatic Trash Bin (Lixeira): Capture, Restore & Permanent Delete
+// ============================================================
+
+type CollectionTrashSpec = {
+  key: Exclude<TrashEntityKey, 'customModuleItems'>;
+  label: string;
+  getTitle: (item: Record<string, unknown>) => string;
+  getSubtitle?: (item: Record<string, unknown>) => string;
+};
+
+const TRASH_COLLECTION_SPECS: CollectionTrashSpec[] = [
+  {
+    key: 'customModules',
+    label: 'Módulo Personalizado',
+    getTitle: (i) => String(i.name || 'Módulo sem nome'),
+    getSubtitle: (i) => String(i.description || ''),
+  },
+  {
+    key: 'pillars',
+    label: 'Pilar',
+    getTitle: (i) => `${i.code ? `${i.code} · ` : ''}${String(i.name || 'Pilar')}`,
+    getSubtitle: (i) => String(i.description || ''),
+  },
+  {
+    key: 'tasks',
+    label: 'Tarefa',
+    getTitle: (i) => `${i.eapCode ? `${i.eapCode} · ` : ''}${String(i.title || 'Tarefa')}`,
+    getSubtitle: (i) => [i.pillar, i.status, i.startDate].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'subtasks',
+    label: 'Subtarefa',
+    getTitle: (i) => String(i.title || 'Subtarefa'),
+    getSubtitle: (i) => [i.assigneeName, i.startDate || i.dueDate].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'chapters',
+    label: 'Capítulo',
+    getTitle: (i) => `${i.code ? `${i.code} · ` : ''}${String(i.title || 'Capítulo')}`,
+    getSubtitle: (i) => String(i.pillar || ''),
+  },
+  {
+    key: 'transactions',
+    label: 'Lançamento Financeiro',
+    getTitle: (i) => String(i.description || 'Lançamento'),
+    getSubtitle: (i) => [i.costCenter, i.category, i.actualAmount !== undefined ? `R$ ${i.actualAmount}` : ''].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'bomItems',
+    label: 'Item BOM',
+    getTitle: (i) => String(i.itemName || 'Item BOM'),
+    getSubtitle: (i) => [i.subsystem, i.status].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'cmvRecipes',
+    label: 'Receita CMV',
+    getTitle: (i) => String(i.name || 'Receita'),
+    getSubtitle: (i) => String(i.category || ''),
+  },
+  {
+    key: 'vehicles',
+    label: 'Veículo',
+    getTitle: (i) => String(i.name || 'Veículo'),
+    getSubtitle: (i) => String(i.subtitle || ''),
+  },
+  {
+    key: 'productsServices',
+    label: 'Produto / Serviço',
+    getTitle: (i) => `${i.sku ? `${i.sku} · ` : ''}${String(i.name || 'Produto')}`,
+    getSubtitle: (i) => [i.businessUnit, i.status].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'salesOrders',
+    label: 'Pedido de Venda',
+    getTitle: (i) => `Venda: ${String(i.clientName || 'Cliente')}`,
+    getSubtitle: (i) => [i.saleDate, i.totalAmount !== undefined ? `R$ ${i.totalAmount}` : ''].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'organizations',
+    label: 'Organização',
+    getTitle: (i) => String(i.name || 'Organização'),
+    getSubtitle: (i) => [i.orgType, i.micaelArea].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'teamMembers',
+    label: 'Integrante',
+    getTitle: (i) => String(i.name || 'Integrante'),
+    getSubtitle: (i) => [i.roleTitle, i.area].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'micaelTimeLogs',
+    label: 'Registro de Horas',
+    getTitle: (i) => `${String(i.date || '')} · ${String(i.hours ?? 0)}h (${String(i.product || 'Atividade')})`,
+    getSubtitle: (i) => [i.tag, i.organization, i.notes].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'flashcardDecks',
+    label: 'Baralho FSRS',
+    getTitle: (i) => String(i.name || 'Baralho'),
+    getSubtitle: (i) => String(i.description || i.category || ''),
+  },
+  {
+    key: 'flashcards',
+    label: 'Flashcard',
+    getTitle: (i) => String(i.frontText || 'Flashcard').slice(0, 90),
+    getSubtitle: (i) => [i.deckName, i.cardType].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'studyNotes',
+    label: 'Resumo de Estudo',
+    getTitle: (i) => String(i.title || 'Resumo'),
+    getSubtitle: (i) => String(i.tagPath || ''),
+  },
+  {
+    key: 'syllabusItems',
+    label: 'Tópico do Edital',
+    getTitle: (i) => `${String(i.subject || '')}${i.topic ? ` · ${i.topic}` : ''}`.trim() || 'Tópico',
+    getSubtitle: (i) => [i.subtopic, i.status].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'concursosInscritos',
+    label: 'Concurso',
+    getTitle: (i) => `${String(i.orgao || 'Concurso')} · ${String(i.cargo || '')}`.trim(),
+    getSubtitle: (i) => [i.banca, i.dataProva].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'examAttempts',
+    label: 'Simulado / Prova',
+    getTitle: (i) => String(i.title || 'Simulado'),
+    getSubtitle: (i) => [i.track, i.date].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'mistakeLogs',
+    label: 'Caderno de Erros',
+    getTitle: (i) => `${String(i.subject || 'Erro')}: ${String(i.topic || i.questionText || '').slice(0, 70)}`,
+    getSubtitle: (i) => [i.origin, i.rootCause].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'uniCourses',
+    label: 'Disciplina Univ.',
+    getTitle: (i) => String(i.name || 'Disciplina'),
+    getSubtitle: (i) => [i.periodLabel, i.semester].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'externalCourses',
+    label: 'Curso Externo',
+    getTitle: (i) => String(i.name || 'Curso'),
+    getSubtitle: (i) => [i.platform, i.status].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'studyCategories',
+    label: 'Categoria de Estudo',
+    getTitle: (i) => String(i.name || 'Categoria'),
+    getSubtitle: (i) => String(i.description || ''),
+  },
+  {
+    key: 'studySessionLogs',
+    label: 'Sessão de Estudo',
+    getTitle: (i) => `${String(i.date || '')} · ${String(i.subject || 'Estudo')} (${String(i.durationMin ?? 0)} min)`,
+    getSubtitle: (i) => [i.track, i.notes].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'contentPieces',
+    label: 'Conteúdo Social',
+    getTitle: (i) => String(i.title || 'Conteúdo'),
+    getSubtitle: (i) => [i.channel, i.stage, i.publishDate].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'portfolioItems',
+    label: 'Item de Portfólio',
+    getTitle: (i) => String(i.title || 'Projeto'),
+    getSubtitle: (i) => String(i.category || ''),
+  },
+  {
+    key: 'crmDeals',
+    label: 'Negócio CRM',
+    getTitle: (i) => `${String(i.clientName || '')}${i.title ? ` · ${i.title}` : ''}`.trim() || 'Deal',
+    getSubtitle: (i) => [i.businessUnit, i.stage].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'personalOkrs',
+    label: 'OKR Pessoal',
+    getTitle: (i) => String(i.objective || 'OKR'),
+    getSubtitle: (i) => String(i.quarter || ''),
+  },
+  {
+    key: 'mealPlan',
+    label: 'Refeição',
+    getTitle: (i) => String(i.foodName || 'Refeição'),
+    getSubtitle: (i) => [i.day, i.mealSlot].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'workouts',
+    label: 'Treino',
+    getTitle: (i) => String(i.exercise || 'Treino'),
+    getSubtitle: (i) => [i.date, i.modality].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'houseRooms',
+    label: 'Cômodo Casa 3D',
+    getTitle: (i) => String(i.name || 'Cômodo'),
+    getSubtitle: (i) => String(i.notes || ''),
+  },
+  {
+    key: 'mindMaps',
+    label: 'Mapa Mental',
+    getTitle: (i) => String(i.title || 'Mapa Mental'),
+    getSubtitle: (i) => String(i.mode || ''),
+  },
+  {
+    key: 'alarms',
+    label: 'Alarme',
+    getTitle: (i) => `${String(i.timeHhmm || '')} · ${String(i.label || 'Alarme')}`,
+    getSubtitle: (i) => String(i.soundId || ''),
+  },
+];
+
+function cloneRecord<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj)) as T;
+}
+
+export function captureDeletedItemsIntoTrash(
+  prev: WorkspaceData,
+  next: WorkspaceData,
+  deletedAt = new Date().toISOString(),
+): WorkspaceData {
+  const newlyTrashed: TrashItem[] = [];
+  let seq = 0;
+
+  for (const spec of TRASH_COLLECTION_SPECS) {
+    const prevList = prev[spec.key];
+    const nextList = next[spec.key];
+    if (!Array.isArray(prevList) || prevList.length === 0) continue;
+
+    const nextIds = new Set(
+      (Array.isArray(nextList) ? nextList : [])
+        .map((item) => String((item as unknown as Record<string, unknown>)?.id || ''))
+        .filter(Boolean),
+    );
+
+    for (const raw of prevList) {
+      const rec = raw as unknown as Record<string, unknown>;
+      const id = String(rec?.id || '');
+      if (!id || nextIds.has(id)) continue;
+      seq += 1;
+      newlyTrashed.push({
+        id: `trash-${Date.now()}-${seq}-${Math.random().toString(36).slice(2, 6)}`,
+        entityKey: spec.key,
+        entityLabel: spec.label,
+        itemId: id,
+        title: spec.getTitle(rec),
+        subtitle: spec.getSubtitle ? spec.getSubtitle(rec) : undefined,
+        deletedAt,
+        payload: cloneRecord(rec),
+      });
+    }
+  }
+
+  // Also capture items deleted inside surviving custom modules
+  const prevMods = prev.customModules || [];
+  const nextModsById = new Map((next.customModules || []).map((m) => [m.id, m]));
+  for (const pMod of prevMods) {
+    const nMod = nextModsById.get(pMod.id);
+    if (!nMod) continue; // Whole module deletion already captured above
+    const nItemIds = new Set((nMod.items || []).map((it) => it.id));
+    for (const it of pMod.items || []) {
+      if (!nItemIds.has(it.id)) {
+        seq += 1;
+        newlyTrashed.push({
+          id: `trash-${Date.now()}-${seq}-${Math.random().toString(36).slice(2, 6)}`,
+          entityKey: 'customModuleItems',
+          entityLabel: `Item de "${pMod.name}"`,
+          itemId: it.id,
+          parentId: pMod.id,
+          title: it.title || 'Registro sem título',
+          subtitle: [it.tag, it.content?.slice(0, 60)].filter(Boolean).join(' · '),
+          deletedAt,
+          payload: cloneRecord(it as unknown as Record<string, unknown>),
+        });
+      }
+    }
+  }
+
+  if (newlyTrashed.length === 0) return next;
+
+  const existing = next.trashItems || [];
+  const seenKeys = new Set(newlyTrashed.map((t) => `${t.entityKey}:${t.itemId}`));
+  const mergedTrash = [
+    ...newlyTrashed,
+    ...existing.filter((t) => !seenKeys.has(`${t.entityKey}:${t.itemId}`)),
+  ].slice(0, 500);
+
+  return {
+    ...next,
+    trashItems: mergedTrash,
+  };
+}
+
+export function restoreTrashItemFromWorkspace(
+  ws: WorkspaceData,
+  trashId: string,
+): { workspace: WorkspaceData; restoredTitle: string | null } {
+  const trash = ws.trashItems || [];
+  const target = trash.find((t) => t.id === trashId);
+  if (!target) return { workspace: ws, restoredTitle: null };
+
+  const remainingTrash = trash.filter((t) => t.id !== trashId);
+  let updated: WorkspaceData = { ...ws, trashItems: remainingTrash };
+
+  if (target.entityKey === 'customModuleItems') {
+    const note = cloneRecord(target.payload) as unknown as CustomModuleNote;
+    const mods = updated.customModules || [];
+    const targetMod = mods.find((m) => m.id === target.parentId) || mods[0];
+    if (targetMod) {
+      updated = {
+        ...updated,
+        customModules: mods.map((m) =>
+          m.id === targetMod.id
+            ? {
+                ...m,
+                items: m.items.some((x) => x.id === note.id) ? m.items : [note, ...m.items],
+              }
+            : m,
+        ),
+      };
+    }
+    return { workspace: updated, restoredTitle: target.title };
+  }
+
+  const key = target.entityKey;
+  const currentList = (Array.isArray(updated[key]) ? updated[key] : []) as unknown as Array<Record<string, unknown>>;
+  const alreadyExists = currentList.some((item) => String(item?.id || '') === target.itemId);
+  const nextList = alreadyExists ? currentList : [cloneRecord(target.payload), ...currentList];
+
+  updated = {
+    ...updated,
+    [key]: nextList,
+  } as WorkspaceData;
+
+  if (key === 'customModules') {
+    const nextCustomMods = (updated.customModules || []) as CustomModuleDefinition[];
+    updated = {
+      ...updated,
+      moduleOrder: normalizeModuleOrder(updated.moduleOrder, nextCustomMods),
+    };
+  }
+
+  return { workspace: updated, restoredTitle: target.title };
+}
+
+export function restoreAllTrashItems(ws: WorkspaceData): { workspace: WorkspaceData; count: number } {
+  const trash = ws.trashItems || [];
+  if (trash.length === 0) return { workspace: ws, count: 0 };
+
+  // Restore customModules first so customModuleItems can re-attach cleanly
+  const ordered = [
+    ...trash.filter((t) => t.entityKey === 'customModules'),
+    ...trash.filter((t) => t.entityKey !== 'customModules'),
+  ];
+
+  let current = ws;
+  let restored = 0;
+  for (const item of ordered) {
+    const res = restoreTrashItemFromWorkspace(current, item.id);
+    current = res.workspace;
+    if (res.restoredTitle !== null) restored += 1;
+  }
+
+  return { workspace: { ...current, trashItems: [] }, count: restored };
+}
+
+export function permanentlyDeleteTrashItem(ws: WorkspaceData, trashId: string): WorkspaceData {
+  return {
+    ...ws,
+    trashItems: (ws.trashItems || []).filter((t) => t.id !== trashId),
+  };
+}
+
+export function emptyWorkspaceTrash(ws: WorkspaceData): WorkspaceData {
+  return {
+    ...ws,
+    trashItems: [],
+  };
+}
+
+// ============================================================
+// Study Space & Evolution Metrics (Pure Deterministic Computation)
+// ============================================================
+export interface StudyEvolutionStats {
+  todayMin: number;
+  todayHours: number;
+  weekHours: number;
+  weekGoalHours: number;
+  weekHoursPct: number;
+  weekQuestions: number;
+  weekGoalQuestions: number;
+  totalHours: number;
+  totalQuestions: number;
+  totalCorrect: number;
+  accuracyPct: number;
+  streakDays: number;
+  dueCards: number;
+  masteredCards: number;
+  enemCompletionPct: number;
+  dailySeries: Array<{
+    date: string;
+    label: string;
+    hours: number;
+    questions: number;
+    accuracyPct: number;
+  }>;
+  bySubject: Array<{
+    subject: string;
+    hours: number;
+    questions: number;
+    accuracyPct: number;
+  }>;
+}
+
+export function computeStudyEvolutionStats(params: {
+  sessions: StudySessionLog[];
+  syllabusItems: StudySyllabusItem[];
+  flashcards: Flashcard[];
+  enemProgress?: EnemMedicinaProgress;
+  totalEnemLessons?: number;
+  prepConfig?: StudyPrepConfig;
+  referenceDate?: string;
+}): StudyEvolutionStats {
+  const {
+    sessions = [],
+    syllabusItems = [],
+    flashcards = [],
+    enemProgress,
+    totalEnemLessons = 12,
+    prepConfig,
+    referenceDate = new Date().toISOString().slice(0, 10),
+  } = params;
+
+  const refDate = new Date(`${referenceDate}T12:00:00Z`);
+  const weekCutoff = new Date(refDate);
+  weekCutoff.setUTCDate(weekCutoff.getUTCDate() - 6);
+  const weekCutoffIso = weekCutoff.toISOString().slice(0, 10);
+
+  let todayMin = 0;
+  let weekMin = 0;
+  let weekQuestions = 0;
+  let totalMin = 0;
+  let totalQuestions = 0;
+  let totalCorrect = 0;
+
+  const dayMap = new Map<string, { min: number; q: number; c: number }>();
+  const subjMap = new Map<string, { min: number; q: number; c: number }>();
+  const activeDates = new Set<string>();
+
+  for (const s of sessions) {
+    const mins = Math.max(0, Number(s.durationMin) || 0);
+    const q = Math.max(0, Number(s.questionsTotal) || 0);
+    const c = Math.max(0, Math.min(q, Number(s.questionsCorrect) || 0));
+    totalMin += mins;
+    totalQuestions += q;
+    totalCorrect += c;
+    if (s.date) activeDates.add(s.date);
+    if (s.date === referenceDate) todayMin += mins;
+    if (s.date >= weekCutoffIso && s.date <= referenceDate) {
+      weekMin += mins;
+      weekQuestions += q;
+    }
+
+    const dCur = dayMap.get(s.date) || { min: 0, q: 0, c: 0 };
+    dCur.min += mins;
+    dCur.q += q;
+    dCur.c += c;
+    dayMap.set(s.date, dCur);
+
+    const subjKey = (s.subject || 'Geral').trim() || 'Geral';
+    const sCur = subjMap.get(subjKey) || { min: 0, q: 0, c: 0 };
+    sCur.min += mins;
+    sCur.q += q;
+    sCur.c += c;
+    subjMap.set(subjKey, sCur);
+  }
+
+  // Build 14-day rolling series ending at referenceDate
+  const dailySeries: StudyEvolutionStats['dailySeries'] = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(refDate);
+    d.setUTCDate(d.getUTCDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+    const entry = dayMap.get(iso) || { min: 0, q: 0, c: 0 };
+    dailySeries.push({
+      date: iso,
+      label: `${iso.slice(8, 10)}/${iso.slice(5, 7)}`,
+      hours: Number((entry.min / 60).toFixed(1)),
+      questions: entry.q,
+      accuracyPct: entry.q > 0 ? Math.round((entry.c / entry.q) * 100) : 0,
+    });
+  }
+
+  // Compute consecutive study streak up to referenceDate (or yesterday)
+  let streakDays = 0;
+  const cursor = new Date(refDate);
+  if (!activeDates.has(referenceDate)) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  while (activeDates.has(cursor.toISOString().slice(0, 10))) {
+    streakDays += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+
+  // Merge syllabus accuracy into bySubject when sessions have no questions for a subject
+  for (const syl of syllabusItems) {
+    const key = syl.subject.split('—')[0].split('(')[0].trim();
+    if (!subjMap.has(key) && syl.accuracyPct > 0) {
+      subjMap.set(key, { min: 0, q: 10, c: Math.round(syl.accuracyPct / 10) });
+    }
+  }
+
+  const bySubject = Array.from(subjMap.entries())
+    .map(([subject, v]) => ({
+      subject: subject.length > 18 ? `${subject.slice(0, 17)}…` : subject,
+      hours: Number((v.min / 60).toFixed(1)),
+      questions: v.q,
+      accuracyPct: v.q > 0 ? Math.round((v.c / v.q) * 100) : 0,
+    }))
+    .sort((a, b) => b.hours - a.hours || b.accuracyPct - a.accuracyPct)
+    .slice(0, 8);
+
+  const weekGoalHours = Math.max(1, prepConfig?.weeklyHoursGoal ?? 28);
+  const weekGoalQuestions = Math.max(1, prepConfig?.weeklyQuestionsGoal ?? 180);
+  const weekHours = Number((weekMin / 60).toFixed(1));
+  const weekHoursPct = Math.min(100, Math.round((weekHours / weekGoalHours) * 100));
+
+  const watchedCount = enemProgress?.watchedLessonIds?.length ?? 0;
+  const enemCompletionPct =
+    totalEnemLessons > 0 ? Math.min(100, Math.round((watchedCount / totalEnemLessons) * 100)) : 0;
+
+  const dueCards = flashcards.filter((c) => c.nextReviewAt <= referenceDate).length;
+  const masteredCards = flashcards.filter((c) => c.reps >= 2 && c.fsrsStability >= 5).length;
+
+  return {
+    todayMin,
+    todayHours: Number((todayMin / 60).toFixed(1)),
+    weekHours,
+    weekGoalHours,
+    weekHoursPct,
+    weekQuestions,
+    weekGoalQuestions,
+    totalHours: Number((totalMin / 60).toFixed(1)),
+    totalQuestions,
+    totalCorrect,
+    accuracyPct: totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0,
+    streakDays,
+    dueCards,
+    masteredCards,
+    enemCompletionPct,
+    dailySeries,
+    bySubject,
+  };
+}

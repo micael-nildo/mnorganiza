@@ -16,6 +16,8 @@ import {
   Clock,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
   Film,
   FolderOpen,
   GraduationCap,
@@ -31,6 +33,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
@@ -60,10 +63,14 @@ import { MathKeyboard } from '../components/MathKeyboard';
 import { EmptyModuleState } from '../components/EmptyModuleState';
 import { FolderLinkButton } from '../components/FolderLinkButton';
 import { StudyMetricsPanel } from '../components/StudyMetricsPanel';
+import { StudySpaceEvolutionPanel } from '../components/StudySpaceEvolutionPanel';
+import { EnemMedicinaHub, createFlashcardsFromEnemLesson } from '../components/EnemMedicinaHub';
+import { ConcursosHub } from '../components/ConcursosHub';
+import { StudyCategoryView } from '../components/StudyCategoryView';
+import { MODULE_ICON_OPTIONS, resolveModuleIcon } from '../utils/moduleIcons';
 import { GENERATED_IMAGES } from '../data/seedData';
 import type {
   CardType,
-  ConcursoInscrito,
   EnglishSkill,
   ExamAttempt,
   ExternalCourse,
@@ -72,6 +79,7 @@ import type {
   MediaPlaybackMode,
   MistakeLog,
   MistakeRootCause,
+  StudyCategoryDefinition,
   StudyChecklist,
   StudyNote,
   StudySyllabusItem,
@@ -80,7 +88,90 @@ import type {
   WatchedLesson,
 } from '../types/platform';
 
-type StudyTab = 'fsrs' | 'resumos' | 'editais' | 'erros' | 'metricas';
+type BuiltinStudyTab =
+  | 'espaco'
+  | 'enem'
+  | 'universidade'
+  | 'concursos'
+  | 'provas_cursos'
+  | 'fsrs'
+  | 'resumos'
+  | 'erros'
+  | 'metricas';
+type StudyTab = BuiltinStudyTab | string;
+
+const BUILTIN_STUDY_CATEGORIES: Array<{
+  key: BuiltinStudyTab;
+  defaultLabel: string;
+  defaultDescription: string;
+  defaultIcon: string;
+  defaultColor: string;
+}> = [
+  {
+    key: 'espaco',
+    defaultLabel: 'Espaço & Evolução',
+    defaultDescription: 'Timer de foco, metas de preparação e gráficos de evolução',
+    defaultIcon: 'Target',
+    defaultColor: '#4F46E5',
+  },
+  {
+    key: 'enem',
+    defaultLabel: 'ENEM',
+    defaultDescription: 'Cronograma completo ENEM, aulas YouTube, resumos visuais, simulados e redação',
+    defaultIcon: 'Stethoscope',
+    defaultColor: '#10B981',
+  },
+  {
+    key: 'universidade',
+    defaultLabel: 'Universidade',
+    defaultDescription: 'Períodos letivos, CRA ponderado, disciplinas, checklist e aulas assistidas',
+    defaultIcon: 'GraduationCap',
+    defaultColor: '#0EA5E9',
+  },
+  {
+    key: 'concursos',
+    defaultLabel: 'Concursos',
+    defaultDescription: 'Concursos com inscrições abertas, cronograma, aulas, resumos e simulados',
+    defaultIcon: 'Briefcase',
+    defaultColor: '#D97706',
+  },
+  {
+    key: 'provas_cursos',
+    defaultLabel: 'Provas & Cursos',
+    defaultDescription: 'Trilha de provas, editais personalizados e cursos livres & técnicos',
+    defaultIcon: 'Layers',
+    defaultColor: '#7C3AED',
+  },
+  {
+    key: 'fsrs',
+    defaultLabel: 'Revisão FSRS',
+    defaultDescription: 'Flashcards científicos com repetição espaçada e mídia',
+    defaultIcon: 'Brain',
+    defaultColor: '#6366F1',
+  },
+  {
+    key: 'resumos',
+    defaultLabel: 'Resumos & Grafo',
+    defaultDescription: 'Notas Cornell/Feynman em LaTeX com grafo de conexões',
+    defaultIcon: 'BookOpen',
+    defaultColor: '#8B5CF6',
+  },
+  {
+    key: 'erros',
+    defaultLabel: 'Simulados & Erros',
+    defaultDescription: 'Cronômetro de provas, histórico de simulados e Caderno de Erros',
+    defaultIcon: 'Shield',
+    defaultColor: '#F59E0B',
+  },
+  {
+    key: 'metricas',
+    defaultLabel: 'Gráficos & Métricas',
+    defaultDescription: 'Painel analítico completo de estudos e retenção',
+    defaultIcon: 'BarChart3',
+    defaultColor: '#06B6D4',
+  },
+];
+
 type DeckFilter = 'all' | 'english_all' | 'listening' | 'speaking' | 'reading' | 'writing' | 'other';
 const TODAY_ISO = '2026-12-15';
 const DECK_COLOR_SWATCHES = ['#6366F1', '#0EA5E9', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444', '#06B6D4', '#EC4899'];
@@ -139,7 +230,23 @@ function computeWordMatchPct(typed: string, expected: string): number {
 
 export const StudyModule: React.FC = () => {
   const { activeWorkspace, updateWorkspace, importModuleTemplate } = usePlatform();
-  const [tab, setTab] = useState<StudyTab>('fsrs');
+  const [tab, setTab] = useState<StudyTab>('espaco');
+
+  // Study Category Manager (Create / Edit / Hide / Delete)
+  const [showCreateCat, setShowCreateCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+  const [newCatIcon, setNewCatIcon] = useState('BookOpen');
+  const [newCatColor, setNewCatColor] = useState('#6366F1');
+  const [newCatFolder, setNewCatFolder] = useState('');
+
+  const [showEditCatPanel, setShowEditCatPanel] = useState(false);
+  const [editingCatKey, setEditingCatKey] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState('');
+  const [editCatDesc, setEditCatDesc] = useState('');
+  const [editCatIcon, setEditCatIcon] = useState('BookOpen');
+  const [editCatColor, setEditCatColor] = useState('#6366F1');
+  const [editCatFolder, setEditCatFolder] = useState('');
 
   // FSRS Review & Deck Management State
   const [revealed, setRevealed] = useState(false);
@@ -159,7 +266,7 @@ export const StudyModule: React.FC = () => {
   const [creatingCard, setCreatingCard] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardType, setCardType] = useState<CardType>('basic');
-  const [cardDeck, setCardDeck] = useState('ITA · Física');
+  const [cardDeck, setCardDeck] = useState('ENEM 2027 Medicina · Biologia');
   const [cardFront, setCardFront] = useState('');
   const [cardBack, setCardBack] = useState('');
   const [cardEnglishSkill, setCardEnglishSkill] = useState<EnglishSkill | ''>('');
@@ -206,8 +313,8 @@ export const StudyModule: React.FC = () => {
   // Notes State
   const [selectedNoteId, setSelectedNoteId] = useState<string>(activeWorkspace.studyNotes[0]?.id || '');
 
-  // Syllabus State
-  const [activeTrack, setActiveTrack] = useState<StudyTrack>('ita');
+  // Syllabus & Provas/Cursos sub-view State
+  const [provasCursosSub, setProvasCursosSub] = useState<'prova' | 'cursos'>('prova');
   const [newTopicSubj, setNewTopicSubj] = useState('');
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicSubtopic, setNewTopicSubtopic] = useState('');
@@ -223,14 +330,6 @@ export const StudyModule: React.FC = () => {
     accuracyPct: number;
     lastReviewDate: string;
   } | null>(null);
-
-  // Concursos Inscritos State (create + edit)
-  const [newConcursoOrgao, setNewConcursoOrgao] = useState('');
-  const [newConcursoCargo, setNewConcursoCargo] = useState('');
-  const [newConcursoBanca, setNewConcursoBanca] = useState('Cebraspe');
-  const [newConcursoData, setNewConcursoData] = useState('2027-07-20');
-  const [editingConcursoId, setEditingConcursoId] = useState<string | null>(null);
-  const [editConcursoDraft, setEditConcursoDraft] = useState<ConcursoInscrito | null>(null);
 
   // Universidade State (Periods + Disciplines + Watched Lessons)
   const [selectedUniPeriod, setSelectedUniPeriod] = useState<string>('Todos');
@@ -257,9 +356,6 @@ export const StudyModule: React.FC = () => {
   const [editCourseDraft, setEditCourseDraft] = useState<ExternalCourse | null>(null);
   const [courseLessonDrafts, setCourseLessonDrafts] = useState<Record<string, { title: string; date: string; durationMin: string; notes: string }>>({});
 
-  // ENEM Essay quick editor
-  const [essayTheme, setEssayTheme] = useState('Impactos da engenharia sustentável na mobilidade urbana');
-  const [essayScores, setEssayScores] = useState({ c1: 180, c2: 200, c3: 180, c4: 180, c5: 200 });
   const [reviewExpanded, setReviewExpanded] = useState(false);
 
   // Exam timer + mistake form (create + edit)
@@ -274,7 +370,7 @@ export const StudyModule: React.FC = () => {
   const [editingExamId, setEditingExamId] = useState<string | null>(null);
   const [editExamDraft, setEditExamDraft] = useState<ExamAttempt | null>(null);
 
-  const [errOrigin, setErrOrigin] = useState<MistakeLog['origin']>('ITA');
+  const [errOrigin, setErrOrigin] = useState<MistakeLog['origin']>('ENEM');
   const [errSubject, setErrSubject] = useState('Física');
   const [errTopic, setErrTopic] = useState('');
   const [errQuestion, setErrQuestion] = useState('');
@@ -689,7 +785,7 @@ export const StudyModule: React.FC = () => {
   const resetCardForm = () => {
     setEditingCardId(null);
     setCardType('basic');
-    setCardDeck('ITA · Física');
+    setCardDeck('ENEM 2027 Medicina · Biologia');
     setCardFront('');
     setCardBack('');
     setCardEnglishSkill('');
@@ -794,11 +890,6 @@ export const StudyModule: React.FC = () => {
   const activeNote =
     activeWorkspace.studyNotes.find((n) => n.id === selectedNoteId) || activeWorkspace.studyNotes[0] || null;
 
-  const trackSyllabus = useMemo(
-    () => activeWorkspace.syllabusItems.filter((s) => s.track === activeTrack),
-    [activeWorkspace.syllabusItems, activeTrack],
-  );
-
   // Pareto Chart of Mistake Root Causes
   const paretoData = useMemo(() => {
     const causes: MistakeRootCause[] = [
@@ -889,63 +980,961 @@ export const StudyModule: React.FC = () => {
     );
   };
 
+  const renderVerticalizedSyllabus = (tracks: StudyTrack[], defaultTrack: StudyTrack) => {
+    const items = activeWorkspace.syllabusItems.filter((s) => tracks.includes(s.track));
+    return (
+      <div className="space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newTopicSubj.trim() || !newTopicTitle.trim()) return;
+            updateWorkspace(
+              (ws) => ({
+                ...ws,
+                syllabusItems: [
+                  {
+                    id: `syl-${Date.now()}`,
+                    track: defaultTrack,
+                    subTrack: 'Personalizado',
+                    subject: newTopicSubj.trim(),
+                    topic: newTopicTitle.trim(),
+                    subtopic: newTopicSubtopic.trim(),
+                    priority: 4,
+                    incidence: 'Alta',
+                    status: 'Teoria',
+                    accuracyPct: 0,
+                    lastReviewDate: TODAY_ISO,
+                    checklist: { ...EMPTY_CHECKLIST },
+                  },
+                  ...ws.syllabusItems,
+                ],
+              }),
+              'Tópico adicionado ao edital.',
+            );
+            setNewTopicSubj('');
+            setNewTopicTitle('');
+            setNewTopicSubtopic('');
+          }}
+          className="flex flex-wrap gap-2 text-xs"
+        >
+          <input
+            type="text"
+            value={newTopicSubj}
+            onChange={(e) => setNewTopicSubj(e.target.value)}
+            placeholder="Matéria..."
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          />
+          <input
+            type="text"
+            value={newTopicTitle}
+            onChange={(e) => setNewTopicTitle(e.target.value)}
+            placeholder="Novo tópico no edital verticalizado..."
+            className="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          />
+          <input
+            type="text"
+            value={newTopicSubtopic}
+            onChange={(e) => setNewTopicSubtopic(e.target.value)}
+            placeholder="Subtópico (opcional)"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          />
+          <button
+            type="submit"
+            className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-medium cursor-pointer"
+          >
+            + Adicionar Tópico
+          </button>
+        </form>
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 bg-slate-50/70 dark:bg-slate-950/40">
+                <th className="py-3 px-3 font-medium">Trilha · Matéria</th>
+                <th className="py-3 px-3 font-medium">
+                  Tópico &amp; Checklist (Aula · Resumo · Autoexplicação · Questões · Revisão · Simulado)
+                </th>
+                <th className="py-3 px-3 font-medium">Status</th>
+                <th className="py-3 px-3 font-medium text-right">% Acerto</th>
+                <th className="py-3 px-3 font-medium text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {items.map((item) => (
+                <tr key={item.id} className="align-top">
+                  {editingSyllabusId === item.id && editSylDraft ? (
+                    <td colSpan={5} className="p-3 bg-indigo-50/40 dark:bg-indigo-950/20">
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                          <input
+                            type="text"
+                            value={editSylDraft.subject}
+                            onChange={(e) => setEditSylDraft({ ...editSylDraft, subject: e.target.value })}
+                            placeholder="Matéria"
+                            className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                          />
+                          <input
+                            type="text"
+                            value={editSylDraft.subTrack}
+                            onChange={(e) => setEditSylDraft({ ...editSylDraft, subTrack: e.target.value })}
+                            placeholder="Sub-trilha"
+                            className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                          />
+                          <input
+                            type="text"
+                            value={editSylDraft.topic}
+                            onChange={(e) => setEditSylDraft({ ...editSylDraft, topic: e.target.value })}
+                            placeholder="Tópico"
+                            className="sm:col-span-2 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                          <input
+                            type="text"
+                            value={editSylDraft.subtopic}
+                            onChange={(e) => setEditSylDraft({ ...editSylDraft, subtopic: e.target.value })}
+                            placeholder="Subtópico"
+                            className="sm:col-span-2 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                          />
+                          <select
+                            value={editSylDraft.incidence}
+                            onChange={(e) =>
+                              setEditSylDraft({
+                                ...editSylDraft,
+                                incidence: e.target.value as StudySyllabusItem['incidence'],
+                              })
+                            }
+                            className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                          >
+                            <option>Muito Alta</option>
+                            <option>Alta</option>
+                            <option>Média</option>
+                            <option>Baixa</option>
+                          </select>
+                          <select
+                            value={editSylDraft.status}
+                            onChange={(e) =>
+                              setEditSylDraft({
+                                ...editSylDraft,
+                                status: e.target.value as StudySyllabusItem['status'],
+                              })
+                            }
+                            className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                          >
+                            <option>Teoria</option>
+                            <option>Resumo</option>
+                            <option>Flashcards</option>
+                            <option>Questões</option>
+                            <option>Dominado</option>
+                          </select>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={editSylDraft.accuracyPct}
+                            onChange={(e) =>
+                              setEditSylDraft({
+                                ...editSylDraft,
+                                accuracyPct: Math.min(100, Math.max(0, Number(e.target.value))),
+                              })
+                            }
+                            className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSyllabusId(null);
+                                setEditSylDraft(null);
+                              }}
+                              className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateWorkspace(
+                                  (ws) => ({
+                                    ...ws,
+                                    syllabusItems: ws.syllabusItems.map((s) =>
+                                      s.id === item.id ? { ...s, ...editSylDraft } : s,
+                                    ),
+                                  }),
+                                  'Tópico atualizado.',
+                                );
+                                setEditingSyllabusId(null);
+                                setEditSylDraft(null);
+                              }}
+                              className="px-3 py-1 rounded bg-indigo-600 text-white font-medium cursor-pointer"
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  ) : (
+                    <>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="font-semibold text-slate-900 dark:text-white">{item.subject}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {item.subTrack} · P{item.priority} · {item.incidence}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 space-y-2">
+                        <div>
+                          <div className="font-semibold text-slate-900 dark:text-white">{item.topic}</div>
+                          {item.subtopic && <div className="text-[11px] text-slate-500">{item.subtopic}</div>}
+                        </div>
+                        {renderStudyChecklist(
+                          item.checklist,
+                          (stepKey) =>
+                            updateWorkspace((ws) => ({
+                              ...ws,
+                              syllabusItems: ws.syllabusItems.map((s) =>
+                                s.id === item.id
+                                  ? {
+                                      ...s,
+                                      lastReviewDate: TODAY_ISO,
+                                      checklist: {
+                                        ...(s.checklist || EMPTY_CHECKLIST),
+                                        [stepKey]: !s.checklist?.[stepKey],
+                                      },
+                                    }
+                                  : s,
+                              ),
+                            })),
+                          item.topic,
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <select
+                          aria-label={`Status tópico ${item.topic}`}
+                          value={item.status}
+                          onChange={(e) =>
+                            updateWorkspace((ws) => ({
+                              ...ws,
+                              syllabusItems: ws.syllabusItems.map((s) =>
+                                s.id === item.id ? { ...s, status: e.target.value as StudySyllabusItem['status'] } : s,
+                              ),
+                            }))
+                          }
+                          className="bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs"
+                        >
+                          <option>Teoria</option>
+                          <option>Resumo</option>
+                          <option>Flashcards</option>
+                          <option>Questões</option>
+                          <option>Dominado</option>
+                        </select>
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          aria-label={`Acerto ${item.topic}`}
+                          value={item.accuracyPct}
+                          onChange={(e) =>
+                            updateWorkspace((ws) => ({
+                              ...ws,
+                              syllabusItems: ws.syllabusItems.map((s) =>
+                                s.id === item.id
+                                  ? { ...s, accuracyPct: Math.min(100, Math.max(0, Number(e.target.value))) }
+                                  : s,
+                              ),
+                            }))
+                          }
+                          className="w-12 text-right bg-transparent border-b border-slate-300 dark:border-slate-700"
+                        />
+                        %
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSyllabusId(item.id);
+                              setEditSylDraft({
+                                subject: item.subject,
+                                subTrack: item.subTrack,
+                                topic: item.topic,
+                                subtopic: item.subtopic,
+                                priority: item.priority,
+                                incidence: item.incidence,
+                                status: item.status,
+                                accuracyPct: item.accuracyPct,
+                                lastReviewDate: item.lastReviewDate,
+                              });
+                            }}
+                            aria-label={`Editar tópico ${item.topic}`}
+                            className="p-1 text-slate-400 hover:text-indigo-600 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateWorkspace(
+                                (ws) => ({
+                                  ...ws,
+                                  syllabusItems: ws.syllabusItems.filter((s) => s.id !== item.id),
+                                }),
+                                'Tópico removido do edital.',
+                              )
+                            }
+                            aria-label={`Excluir tópico ${item.topic}`}
+                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
+  const customCategories = activeWorkspace.studyCategories || [];
+  const categoryOverrides = activeWorkspace.studyCategoryOverrides || {};
+
+  const resolvedCategories = useMemo(() => {
+    const builtins = BUILTIN_STUDY_CATEGORIES.map((c) => {
+      const ov = categoryOverrides[c.key];
+      const baseLabel = ov?.label?.trim() || c.defaultLabel;
+      const displayLabel = c.key === 'fsrs' ? `${baseLabel} (${totalDueAllDecks})` : baseLabel;
+      return {
+        key: c.key as string,
+        isCustom: false,
+        name: baseLabel,
+        displayLabel,
+        description: ov?.description ?? c.defaultDescription,
+        icon: ov?.icon || c.defaultIcon,
+        colorHex: ov?.colorHex || c.defaultColor,
+        hidden: Boolean(ov?.hidden),
+        deleted: Boolean(ov?.deleted),
+        folderUrl: '',
+      };
+    });
+    const customs = customCategories.map((c) => {
+      const ov = categoryOverrides[c.id];
+      const baseLabel = ov?.label?.trim() || c.name;
+      return {
+        key: c.id,
+        isCustom: true,
+        name: baseLabel,
+        displayLabel: baseLabel,
+        description: ov?.description ?? c.description,
+        icon: ov?.icon || c.icon,
+        colorHex: ov?.colorHex || c.colorHex,
+        hidden: Boolean(ov?.hidden),
+        deleted: false,
+        folderUrl: c.folderUrl || '',
+      };
+    });
+    return [...builtins, ...customs];
+  }, [categoryOverrides, customCategories, totalDueAllDecks]);
+
+  const visibleCategories = useMemo(
+    () => resolvedCategories.filter((c) => !c.hidden && !c.deleted),
+    [resolvedCategories],
+  );
+  const hiddenOrDeletedCount = resolvedCategories.filter((c) => c.hidden || c.deleted).length;
+
+  const existingFlashcardIdSet = useMemo(
+    () => new Set(activeWorkspace.flashcards.map((f) => f.id)),
+    [activeWorkspace.flashcards],
+  );
+
+  const openCategoryInfoEditor = (catKey: string) => {
+    const found = resolvedCategories.find((c) => c.key === catKey);
+    if (!found) return;
+    setEditingCatKey(catKey);
+    setEditCatName(found.name);
+    setEditCatDesc(found.description);
+    setEditCatIcon(found.icon);
+    setEditCatColor(found.colorHex);
+    setEditCatFolder(found.folderUrl);
+    setShowEditCatPanel(true);
+    setShowCreateCat(false);
+  };
+
+  const handleCreateCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    const cat: StudyCategoryDefinition = {
+      id: `scat-${Date.now()}`,
+      name: newCatName.trim(),
+      description: newCatDesc.trim() || 'Resumos, aulas e grafo de conexões personalizados',
+      icon: newCatIcon,
+      colorHex: newCatColor,
+      folderUrl: newCatFolder.trim() || undefined,
+      items: [],
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    updateWorkspace(
+      (ws) => ({
+        ...ws,
+        studyCategories: [...(ws.studyCategories || []), cat],
+      }),
+      `Categoria "${cat.name}" criada em Estudos.`,
+    );
+    setTab(cat.id);
+    setNewCatName('');
+    setNewCatDesc('');
+    setNewCatFolder('');
+    setShowCreateCat(false);
+  };
+
+  const handleSaveCategoryEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCatKey || !editCatName.trim()) return;
+    const isCustom = customCategories.some((c) => c.id === editingCatKey);
+    if (isCustom) {
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          studyCategories: (ws.studyCategories || []).map((c) =>
+            c.id === editingCatKey
+              ? {
+                  ...c,
+                  name: editCatName.trim(),
+                  description: editCatDesc.trim(),
+                  icon: editCatIcon,
+                  colorHex: editCatColor,
+                  folderUrl: editCatFolder.trim() || undefined,
+                }
+              : c,
+          ),
+        }),
+        `Categoria "${editCatName.trim()}" atualizada.`,
+      );
+    } else {
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          studyCategoryOverrides: {
+            ...(ws.studyCategoryOverrides || {}),
+            [editingCatKey]: {
+              ...(ws.studyCategoryOverrides?.[editingCatKey] || {}),
+              label: editCatName.trim(),
+              description: editCatDesc.trim(),
+              icon: editCatIcon,
+              colorHex: editCatColor,
+            },
+          },
+        }),
+        `Categoria "${editCatName.trim()}" atualizada.`,
+      );
+    }
+    setEditingCatKey(null);
+  };
+
+  const handleToggleCategoryHidden = (catKey: string, label: string) => {
+    const currentlyHidden = Boolean(categoryOverrides[catKey]?.hidden);
+    updateWorkspace(
+      (ws) => ({
+        ...ws,
+        studyCategoryOverrides: {
+          ...(ws.studyCategoryOverrides || {}),
+          [catKey]: {
+            ...(ws.studyCategoryOverrides?.[catKey] || {}),
+            hidden: !currentlyHidden,
+            deleted: false,
+          },
+        },
+      }),
+      currentlyHidden ? `Categoria "${label}" exibida.` : `Categoria "${label}" ocultada.`,
+    );
+    if (!currentlyHidden && tab === catKey) {
+      const fallback = visibleCategories.find((c) => c.key !== catKey);
+      if (fallback) setTab(fallback.key);
+    }
+  };
+
+  const handleDeleteCategory = (catKey: string, label: string, isCustom: boolean) => {
+    if (isCustom) {
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          studyCategories: (ws.studyCategories || []).filter((c) => c.id !== catKey),
+        }),
+        `Categoria "${label}" movida para a Lixeira.`,
+      );
+    } else {
+      updateWorkspace(
+        (ws) => ({
+          ...ws,
+          studyCategoryOverrides: {
+            ...(ws.studyCategoryOverrides || {}),
+            [catKey]: {
+              ...(ws.studyCategoryOverrides?.[catKey] || {}),
+              deleted: true,
+              hidden: true,
+            },
+          },
+        }),
+        `Categoria "${label}" excluída da barra de Estudos.`,
+      );
+    }
+    if (editingCatKey === catKey) setEditingCatKey(null);
+    if (tab === catKey) {
+      const fallback = visibleCategories.find((c) => c.key !== catKey);
+      setTab(fallback ? fallback.key : 'espaco');
+    }
+  };
+
+  const activeCustomCategory = customCategories.find((c) => c.id === tab) || null;
+
   if (
     activeWorkspace.syllabusItems.length === 0 &&
     activeWorkspace.flashcards.length === 0 &&
-    activeWorkspace.studyNotes.length === 0
+    activeWorkspace.studyNotes.length === 0 &&
+    customCategories.length === 0
   ) {
     return (
       <EmptyModuleState
-        title="Ambiente de Estudos sem editais ou flashcards"
-        description="Crie seu primeiro flashcard FSRS ou importe os editais verticalizados completos (Concursos Médio/Superior, ENEM, ITA), resumos LaTeX e Caderno de Erros."
+        title="Central de Estudos sem editais ou flashcards"
+        description="Crie seu primeiro flashcard FSRS ou importe a preparação ENEM 2027 Medicina, Provas, Concursos, resumos LaTeX e Caderno de Erros."
         primaryLabel="Criar primeiro Flashcard"
         onCreateFirst={() => {
           setTab('fsrs');
           setCreatingCard(true);
         }}
         onImportTemplate={() => importModuleTemplate('estudos')}
-        templateLabel="Importar Editais (Concursos, ENEM, ITA) e FSRS"
+        templateLabel="Importar ENEM 2027 Medicina, Provas e FSRS"
       />
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Estudos Avançados, FSRS, Universidade & Cursos
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Memorização FSRS, Checklist de 6 Etapas, Editais Verticalizados, Universidade por Períodos e Cursos com Pasta de Arquivos
-          </p>
-        </div>
+    <div className="space-y-5">
+      {/* Header & Category Navigation */}
+      <div className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Central de Estudos
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Páginas dedicadas de ENEM, Universidade e Concursos, além de Espaço de Foco, FSRS e Resumos
+            </p>
+          </div>
 
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80 shrink-0">
-          {(
-            [
-              ['fsrs', `Revisão FSRS (${totalDueAllDecks})`],
-              ['resumos', 'Resumos & Grafo'],
-              ['editais', 'Editais, Uni & Cursos'],
-              ['erros', 'Simulados & Erros'],
-              ['metricas', 'Gráficos & Métricas'],
-            ] as const
-          ).map(([k, label]) => (
+          <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
             <button
-              key={k}
               type="button"
-              onClick={() => setTab(k)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap ${
-                tab === k
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              data-testid="btn-new-study-category"
+              onClick={() => {
+                setShowCreateCat((v) => !v);
+                setShowEditCatPanel(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nova Categoria
+            </button>
+            <button
+              type="button"
+              data-testid="btn-edit-study-categories"
+              onClick={() => {
+                setShowEditCatPanel((v) => !v);
+                setShowCreateCat(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border font-medium transition-colors ${
+                showEditCatPanel
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
-              {label}
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Editar Categorias
+              {hiddenOrDeletedCount > 0 && (
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                  {hiddenOrDeletedCount} oculta(s)
+                </span>
+              )}
             </button>
-          ))}
+          </div>
         </div>
+
+        {/* Category Tabs Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/80">
+          {visibleCategories.map((cat) => {
+            const CatIcon = resolveModuleIcon(cat.icon);
+            const active = tab === cat.key;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                data-testid={`study-cat-tab-${cat.key}`}
+                onClick={() => setTab(cat.key)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.colorHex }} />
+                <CatIcon className="w-3.5 h-3.5 shrink-0" />
+                {cat.displayLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Create New Study Category Panel */}
+        {showCreateCat && (
+          <form
+            onSubmit={handleCreateCategory}
+            data-testid="form-create-study-category"
+            className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs shadow-sm"
+          >
+            <div className="flex items-center justify-between">
+              <div className="font-display font-bold text-sm text-indigo-700 dark:text-indigo-300">
+                Criar Nova Categoria de Estudos (com Resumos, Links & Grafo)
+              </div>
+              <button type="button" onClick={() => setShowCreateCat(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                required
+                data-testid="input-new-study-cat-name"
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Nome da categoria (ex.: Resumo e Grafo · Biologia) *"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              />
+              <input
+                type="text"
+                value={newCatDesc}
+                onChange={(e) => setNewCatDesc(e.target.value)}
+                placeholder="Descrição curta da categoria"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              />
+              <input
+                type="url"
+                value={newCatFolder}
+                onChange={(e) => setNewCatFolder(e.target.value)}
+                placeholder="Link da pasta Drive/Notion (opcional)"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-500 mr-1">Cor:</span>
+                {DECK_COLOR_SWATCHES.map((sw) => (
+                  <button
+                    key={sw}
+                    type="button"
+                    onClick={() => setNewCatColor(sw)}
+                    className={`w-5 h-5 rounded-full border-2 ${newCatColor === sw ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'}`}
+                    style={{ backgroundColor: sw }}
+                    aria-label={`Cor ${sw}`}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[11px] text-slate-500 mr-1">Ícone:</span>
+                {MODULE_ICON_OPTIONS.slice(0, 12).map((opt) => {
+                  const Ico = opt.icon;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setNewCatIcon(opt.key)}
+                      title={opt.label}
+                      className={`p-1.5 rounded-lg border ${
+                        newCatIcon === opt.key
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Ico className="w-3.5 h-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateCat(false)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                data-testid="btn-submit-new-study-category"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+              >
+                <Check className="w-3.5 h-3.5" /> Criar Categoria
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Edit / Hide / Delete Categories Manager Panel */}
+        {showEditCatPanel && (
+          <div
+            data-testid="panel-edit-study-categories"
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                  Gerenciar Categorias de Estudos (Editar informações, Ocultar ou Excluir)
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Categorias personalizadas excluídas vão automaticamente para a Lixeira em Configurações.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {hiddenOrDeletedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateWorkspace(
+                        (ws) => ({ ...ws, studyCategoryOverrides: {} }),
+                        'Todas as categorias padrão de Estudos foram restauradas.',
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-medium"
+                  >
+                    Restaurar categorias ocultas/padrão
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditCatPanel(false);
+                    setEditingCatKey(null);
+                  }}
+                  className="p-1 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {editingCatKey && (
+              <form
+                onSubmit={handleSaveCategoryEdit}
+                data-testid="form-edit-study-category-info"
+                className="rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 p-3 space-y-2.5"
+              >
+                <div className="font-semibold text-indigo-700 dark:text-indigo-300">
+                  Editando informações da categoria
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    data-testid="input-edit-study-cat-name"
+                    value={editCatName}
+                    onChange={(e) => setEditCatName(e.target.value)}
+                    placeholder="Nome da categoria"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                  <input
+                    type="text"
+                    value={editCatDesc}
+                    onChange={(e) => setEditCatDesc(e.target.value)}
+                    placeholder="Descrição"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                  {customCategories.some((c) => c.id === editingCatKey) && (
+                    <input
+                      type="url"
+                      value={editCatFolder}
+                      onChange={(e) => setEditCatFolder(e.target.value)}
+                      placeholder="Link da pasta"
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    />
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {DECK_COLOR_SWATCHES.map((sw) => (
+                      <button
+                        key={sw}
+                        type="button"
+                        onClick={() => setEditCatColor(sw)}
+                        className={`w-4 h-4 rounded-full border-2 ${editCatColor === sw ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'}`}
+                        style={{ backgroundColor: sw }}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {MODULE_ICON_OPTIONS.slice(0, 10).map((opt) => {
+                      const Ico = opt.icon;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setEditCatIcon(opt.key)}
+                          className={`p-1 rounded border ${
+                            editCatIcon === opt.key
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Ico className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCatKey(null)}
+                    className="px-3 py-1 rounded border border-slate-300 dark:border-slate-700"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="btn-save-study-category-info"
+                    className="px-3.5 py-1 rounded bg-indigo-600 text-white font-semibold"
+                  >
+                    Salvar Alterações
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {resolvedCategories.map((cat) => {
+                const CatIcon = resolveModuleIcon(cat.icon);
+                return (
+                  <div
+                    key={cat.key}
+                    className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border ${
+                      cat.hidden || cat.deleted
+                        ? 'border-dashed border-slate-300 dark:border-slate-700 opacity-65 bg-slate-50 dark:bg-slate-950/50'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0"
+                        style={{ backgroundColor: cat.colorHex }}
+                      >
+                        <CatIcon className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                          <span>{cat.name}</span>
+                          {cat.isCustom && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                              Personalizada
+                            </span>
+                          )}
+                          {(cat.hidden || cat.deleted) && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
+                              {cat.deleted ? 'Excluída' : 'Oculta'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">{cat.description}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        data-testid={`btn-edit-cat-${cat.key}`}
+                        onClick={() => openCategoryInfoEditor(cat.key)}
+                        title="Mudar informações"
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-500 hover:text-indigo-600"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`btn-hide-cat-${cat.key}`}
+                        onClick={() => handleToggleCategoryHidden(cat.key, cat.name)}
+                        title={cat.hidden || cat.deleted ? 'Exibir categoria' : 'Ocultar categoria'}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-500 hover:text-amber-600"
+                      >
+                        {cat.hidden || cat.deleted ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`btn-delete-cat-${cat.key}`}
+                        onClick={() => handleDeleteCategory(cat.key, cat.name, cat.isCustom)}
+                        title="Excluir categoria"
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-red-500 hover:text-red-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* SUBTAB 0: ESPAÇO DE ESTUDO, PREPARAÇÃO E EVOLUÇÃO */}
+      {tab === 'espaco' && (
+        <StudySpaceEvolutionPanel
+          workspace={activeWorkspace}
+          todayIso={TODAY_ISO}
+          onLogSession={(session) =>
+            updateWorkspace(
+              (ws) => ({
+                ...ws,
+                studySessionLogs: [{ id: `sess-${Date.now()}`, ...session }, ...(ws.studySessionLogs || [])],
+              }),
+              `Sessão de ${session.subject} (${session.durationMin} min) registrada.`,
+            )
+          }
+          onDeleteSession={(sessionId) =>
+            updateWorkspace(
+              (ws) => ({
+                ...ws,
+                studySessionLogs: (ws.studySessionLogs || []).filter((s) => s.id !== sessionId),
+              }),
+              'Sessão de estudo removida para a Lixeira.',
+            )
+          }
+          onUpdatePrepConfig={(config) =>
+            updateWorkspace((ws) => ({ ...ws, studyPrepConfig: config }), 'Configuração de preparação atualizada.')
+          }
+          onGoToTab={(target) => {
+            setTab(target === 'editais' ? 'enem' : target);
+          }}
+        />
+      )}
+
+      {/* CUSTOM STUDY CATEGORY WORKSPACE */}
+      {activeCustomCategory && (
+        <StudyCategoryView
+          category={activeCustomCategory}
+          onUpdateCategory={(updated, undoLabel) =>
+            updateWorkspace(
+              (ws) => ({
+                ...ws,
+                studyCategories: (ws.studyCategories || []).map((c) => (c.id === updated.id ? updated : c)),
+              }),
+              undoLabel,
+            )
+          }
+          onOpenCategoryEditor={() => openCategoryInfoEditor(activeCustomCategory.id)}
+        />
+      )}
 
       {/* SUBTAB 1: FSRS & FLASHCARDS */}
       {tab === 'fsrs' && (
@@ -961,7 +1950,7 @@ export const StudyModule: React.FC = () => {
                   ['speaking', 'Fala', activeWorkspace.flashcards.filter((c) => c.englishSkill === 'speaking' && c.nextReviewAt <= TODAY_ISO).length],
                   ['reading', 'Leitura', activeWorkspace.flashcards.filter((c) => c.englishSkill === 'reading' && c.nextReviewAt <= TODAY_ISO).length],
                   ['writing', 'Escrita', activeWorkspace.flashcards.filter((c) => c.englishSkill === 'writing' && c.nextReviewAt <= TODAY_ISO).length],
-                  ['other', 'ITA / Concursos / Eng', activeWorkspace.flashcards.filter((c) => !c.englishSkill && c.nextReviewAt <= TODAY_ISO).length],
+                  ['other', 'ENEM / Provas / Concursos', activeWorkspace.flashcards.filter((c) => !c.englishSkill && c.nextReviewAt <= TODAY_ISO).length],
                 ] as const
               ).map(([key, label, count]) => (
                 <button
@@ -1082,7 +2071,7 @@ export const StudyModule: React.FC = () => {
                       type="text"
                       value={deckFormName}
                       onChange={(e) => setDeckFormName(e.target.value)}
-                      placeholder="Ex.: ITA · Eletromagnetismo"
+                      placeholder="Ex.: ENEM Medicina · Biologia"
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                     />
                   </div>
@@ -1092,7 +2081,7 @@ export const StudyModule: React.FC = () => {
                       type="text"
                       value={deckFormCategory}
                       onChange={(e) => setDeckFormCategory(e.target.value)}
-                      placeholder="Ex.: ITA, Inglês, Concurso"
+                      placeholder="Ex.: ENEM, Prova, Inglês, Concurso"
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                     />
                   </div>
@@ -2235,7 +3224,7 @@ export const StudyModule: React.FC = () => {
                     const n: StudyNote = {
                       id: `note-${Date.now()}`,
                       title: 'Nova Nota Cornell / Feynman',
-                      tagPath: 'Estudo::ITA::Geral',
+                      tagPath: 'Estudo::ENEM::Geral',
                       cuesMd: '- Conceito central?',
                       contentMd: 'Escreva suas equações em LaTeX: $$E = mc^2$$ e conecte com [[Equação de Nernst e Pilhas]].',
                       summaryMd: 'Resumo em 2 linhas.',
@@ -2393,208 +3382,175 @@ export const StudyModule: React.FC = () => {
         </div>
       )}
 
-      {/* SUBTAB 3: EDITAIS VERTICALIZADOS, UNIVERSIDADE (PERÍODOS & AULAS) E CURSOS (SEPARADO) */}
-      {tab === 'editais' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ['concurso_medio', 'Concursos — Nível Médio'],
-                ['concurso_superior', 'Concursos — Ensino Superior'],
-                ['enem', 'ENEM (Matriz INEP + Redação)'],
-                ['ita', 'ITA (1ª e 2ª Fase)'],
-                ['uni', 'Universidade (Períodos & Aulas)'],
-                ['cursos', 'Cursos (Conteúdo & Pasta)'],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setActiveTrack(k)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
-                  activeTrack === k
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+      {/* PÁGINA DEDICADA: ENEM */}
+      {tab === 'enem' && (
+        <div className="space-y-5" data-testid="study-page-enem">
+          <EnemMedicinaHub
+            progress={
+              activeWorkspace.enemMedicinaProgress || {
+                watchedLessonIds: [],
+                answeredQuestions: {},
+                completedPhaseIds: [],
+                completedScheduleIds: [],
+              }
+            }
+            existingFlashcardIds={existingFlashcardIdSet}
+            essaySubmissions={activeWorkspace.essaySubmissions || []}
+            onUpdateProgress={(nextProg) =>
+              updateWorkspace((ws) => ({ ...ws, enemMedicinaProgress: nextProg }))
+            }
+            onSyncLessonFlashcards={(lesson) => {
+              const newCards = createFlashcardsFromEnemLesson(lesson, TODAY_ISO).filter(
+                (c) => !existingFlashcardIdSet.has(c.id),
+              );
+              if (newCards.length === 0) return;
+              updateWorkspace(
+                (ws) => ({ ...ws, flashcards: [...newCards, ...ws.flashcards] }),
+                `${newCards.length} flashcard(s) de ${lesson.area} adicionados ao FSRS.`,
+              );
+            }}
+            onOpenFsrsDeck={(deckName) => {
+              setSelectedDeckName(deckName);
+              setDeckFilter('all');
+              setRevealed(false);
+              setTab('fsrs');
+            }}
+            onSendMistakeToLog={(mistake) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  mistakeLogs: [{ id: `err-${Date.now()}`, ...mistake }, ...ws.mistakeLogs],
+                }),
+                `Questão de ${mistake.subject} enviada para o Caderno de Erros.`,
+              )
+            }
+            onSaveSimuladoAttempt={(attempt) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  examAttempts: [{ id: `exam-${Date.now()}`, ...attempt }, ...ws.examAttempts],
+                }),
+                `Simulado "${attempt.title}" registrado no histórico.`,
+              )
+            }
+            onSaveEssaySubmission={(submission) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  essaySubmissions: [submission, ...(ws.essaySubmissions || [])],
+                }),
+                `Redação corrigida (${submission.correction?.totalScore ?? 0}/1000) salva.`,
+              )
+            }
+            onDeleteEssaySubmission={(id) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  essaySubmissions: (ws.essaySubmissions || []).filter((s) => s.id !== id),
+                }),
+                'Redação removida do histórico.',
+              )
+            }
+          />
 
-          {/* Concursos Inscritos Panel when in concurso tracks */}
-          {(activeTrack === 'concurso_medio' || activeTrack === 'concurso_superior') && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display font-semibold text-sm">Painel de Concursos Inscritos</h2>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!newConcursoOrgao.trim()) return;
-                    updateWorkspace((ws) => ({
-                      ...ws,
-                      concursosInscritos: [
-                        ...ws.concursosInscritos,
-                        {
-                          id: `conc-${Date.now()}`,
-                          orgao: newConcursoOrgao.trim(),
-                          cargo: newConcursoCargo.trim() || 'Cargo Técnico / Especialista',
-                          banca: newConcursoBanca,
-                          nivel: activeTrack === 'concurso_medio' ? 'Médio' : 'Superior',
-                          prazoInscricao: '2027-05-01',
-                          dataProva: newConcursoData,
-                          linkEdital: '',
-                        },
-                      ],
-                    }), 'Concurso adicionado.');
-                    setNewConcursoOrgao('');
-                    setNewConcursoCargo('');
-                  }}
-                  className="flex flex-wrap gap-2 text-xs"
-                >
-                  <input type="text" value={newConcursoOrgao} onChange={(e) => setNewConcursoOrgao(e.target.value)} placeholder="Órgão..." className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                  <input type="text" value={newConcursoCargo} onChange={(e) => setNewConcursoCargo(e.target.value)} placeholder="Cargo..." className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                  <input type="text" value={newConcursoBanca} onChange={(e) => setNewConcursoBanca(e.target.value)} placeholder="Banca" className="w-28 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                  <input type="date" value={newConcursoData} onChange={(e) => setNewConcursoData(e.target.value)} className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
-                  <button type="submit" className="px-3 py-1.5 rounded bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-medium">+ Concurso</button>
-                </form>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                {activeWorkspace.concursosInscritos
-                  .filter((c) => (activeTrack === 'concurso_medio' ? c.nivel === 'Médio' : c.nivel === 'Superior'))
-                  .map((c) => (
-                    <div key={c.id} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
-                      {editingConcursoId === c.id && editConcursoDraft ? (
-                        <div className="space-y-2">
-                          <div className="grid grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              value={editConcursoDraft.orgao}
-                              onChange={(e) => setEditConcursoDraft({ ...editConcursoDraft, orgao: e.target.value })}
-                              placeholder="Órgão"
-                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                            />
-                            <input
-                              type="text"
-                              value={editConcursoDraft.cargo}
-                              onChange={(e) => setEditConcursoDraft({ ...editConcursoDraft, cargo: e.target.value })}
-                              placeholder="Cargo"
-                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                            />
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              value={editConcursoDraft.banca}
-                              onChange={(e) => setEditConcursoDraft({ ...editConcursoDraft, banca: e.target.value })}
-                              placeholder="Banca"
-                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                            />
-                            <input
-                              type="date"
-                              value={editConcursoDraft.dataProva}
-                              onChange={(e) => setEditConcursoDraft({ ...editConcursoDraft, dataProva: e.target.value })}
-                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                            />
-                          </div>
-                          <div className="flex justify-end gap-1.5">
-                            <button type="button" onClick={() => { setEditingConcursoId(null); setEditConcursoDraft(null); }} className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700">
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                updateWorkspace((ws) => ({
-                                  ...ws,
-                                  concursosInscritos: ws.concursosInscritos.map((x) => (x.id === c.id ? editConcursoDraft : x)),
-                                }), 'Concurso atualizado.');
-                                setEditingConcursoId(null);
-                                setEditConcursoDraft(null);
-                              }}
-                              className="px-2.5 py-1 rounded bg-indigo-600 text-white font-medium"
-                            >
-                              Salvar
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-semibold">{c.orgao} — {c.cargo}</div>
-                            <div className="text-slate-500 font-mono">Banca: {c.banca} · Prova: {c.dataProva}</div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => { setEditingConcursoId(c.id); setEditConcursoDraft({ ...c }); }}
-                              aria-label={`Editar concurso ${c.orgao}`}
-                              className="text-slate-400 hover:text-indigo-600"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateWorkspace((ws) => ({ ...ws, concursosInscritos: ws.concursosInscritos.filter((x) => x.id !== c.id) }), 'Concurso removido.')}
-                              aria-label={`Remover concurso ${c.orgao}`}
-                              className="text-slate-400 hover:text-red-600"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-              </div>
+          <details className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+            <summary className="cursor-pointer font-display font-bold text-sm text-slate-900 dark:text-white select-none">
+              Edital Verticalizado ENEM · Checklist de 6 Etapas ({activeWorkspace.syllabusItems.filter((s) => s.track === 'enem').length} tópicos)
+            </summary>
+            <div className="pt-4">{renderVerticalizedSyllabus(['enem'], 'enem')}</div>
+          </details>
+        </div>
+      )}
+
+      {/* PÁGINA DEDICADA: CONCURSOS */}
+      {tab === 'concursos' && (
+        <div className="space-y-5" data-testid="study-page-concursos">
+          <ConcursosHub
+            concursosInscritos={activeWorkspace.concursosInscritos}
+            progress={
+              activeWorkspace.concursoProgress || {
+                targetConcursoId: 'open-pmsp-2027',
+                watchedModuleIds: [],
+                completedScheduleIds: [],
+                answeredQuestions: {},
+              }
+            }
+            onUpdateProgress={(nextProg) =>
+              updateWorkspace((ws) => ({ ...ws, concursoProgress: nextProg }))
+            }
+            onAddConcursoInscrito={(item) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  concursosInscritos: [{ id: `conc-${Date.now()}`, ...item }, ...ws.concursosInscritos],
+                }),
+                `Concurso "${item.orgao}" adicionado ao acompanhamento.`,
+              )
+            }
+            onUpdateConcursoInscrito={(updated) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  concursosInscritos: ws.concursosInscritos.map((c) => (c.id === updated.id ? updated : c)),
+                }),
+                'Concurso atualizado.',
+              )
+            }
+            onDeleteConcursoInscrito={(id) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  concursosInscritos: ws.concursosInscritos.filter((c) => c.id !== id),
+                }),
+                'Concurso removido.',
+              )
+            }
+            onSaveSimuladoAttempt={(attempt) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  examAttempts: [{ id: `exam-${Date.now()}`, ...attempt }, ...ws.examAttempts],
+                }),
+                `Simulado "${attempt.title}" registrado no histórico.`,
+              )
+            }
+            onSendMistakeToLog={(mistake) =>
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  mistakeLogs: [{ id: `err-${Date.now()}`, ...mistake }, ...ws.mistakeLogs],
+                }),
+                `Questão de ${mistake.subject} enviada para o Caderno de Erros.`,
+              )
+            }
+          />
+
+          <details className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+            <summary className="cursor-pointer font-display font-bold text-sm text-slate-900 dark:text-white select-none">
+              Edital Verticalizado de Concursos · Checklist de 6 Etapas ({activeWorkspace.syllabusItems.filter((s) => s.track === 'concurso_medio' || s.track === 'concurso_superior').length} tópicos)
+            </summary>
+            <div className="pt-4">
+              {renderVerticalizedSyllabus(['concurso_medio', 'concurso_superior'], 'concurso_superior')}
             </div>
-          )}
+          </details>
+        </div>
+      )}
 
-          {/* ENEM Essay 5 Competencies */}
-          {activeTrack === 'enem' && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display font-semibold text-base">Painel de Redação ENEM (5 Competências)</h2>
-                <span className="font-mono text-lg font-bold text-indigo-700 dark:text-indigo-400 tabular-nums">
-                  Nota Total: {essayScores.c1 + essayScores.c2 + essayScores.c3 + essayScores.c4 + essayScores.c5} / 1000
-                </span>
-              </div>
-              <input
-                type="text"
-                value={essayTheme}
-                onChange={(e) => setEssayTheme(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-              />
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                {(['c1', 'c2', 'c3', 'c4', 'c5'] as const).map((k, idx) => (
-                  <div key={k}>
-                    <label className="block text-slate-500 mb-1">Comp. {idx + 1} (0–200)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={200}
-                      step={20}
-                      value={essayScores[k]}
-                      onChange={(e) => setEssayScores((prev) => ({ ...prev, [k]: Math.min(200, Math.max(0, Number(e.target.value))) }))}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* UNIVERSIDADE (PERÍODOS, DISCIPLINAS, CHECKLIST 6 ETAPAS E AULAS ASSISTIDAS) */}
-          {activeTrack === 'uni' ? (
-            <div className="space-y-4">
+      {/* PÁGINA DEDICADA: UNIVERSIDADE */}
+      {tab === 'universidade' && (
+        <div className="space-y-4" data-testid="study-page-universidade">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-display font-semibold text-base flex items-center gap-2">
-                      <GraduationCap className="w-4 h-4 text-indigo-600" />
-                      Universidade — Períodos, Disciplinas & Registro de Aulas Assistidas
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                      Página Dedicada · Graduação &amp; Vida Acadêmica
+                    </div>
+                    <h2 className="font-display font-bold text-lg flex items-center gap-2 mt-0.5 text-slate-900 dark:text-white">
+                      <GraduationCap className="w-5 h-5 text-sky-600" />
+                      Universidade — Períodos, Disciplinas &amp; Registro de Aulas Assistidas
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Organize por período letivo, marque o checklist de 6 etapas e registre cada aula assistida com data e anotações
+                      Organize por período letivo, acompanhe seu CRA ponderado, marque o checklist de 6 etapas e registre cada aula assistida
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -3043,7 +3999,34 @@ export const StudyModule: React.FC = () => {
                 })}
               </div>
             </div>
-          ) : activeTrack === 'cursos' ? (
+      )}
+
+      {/* PÁGINA: PROVAS & CURSOS LIVRES */}
+      {tab === 'provas_cursos' && (
+        <div className="space-y-5" data-testid="study-page-provas-cursos">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['prova', 'Provas & Avaliações'],
+                ['cursos', 'Cursos Livres & Técnicos'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setProvasCursosSub(k)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
+                  provasCursosSub === k
+                    ? 'bg-violet-600 text-white border-violet-600'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-violet-400'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          {provasCursosSub === 'cursos' ? (
             /* CURSOS (SEPARADO DA UNIVERSIDADE: CONTEÚDO ESTUDADO, LINK DA PASTA DE ARQUIVOS, CHECKLIST E AULAS ASSISTIDAS) */
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
@@ -3529,242 +4512,25 @@ export const StudyModule: React.FC = () => {
               </div>
             </div>
           ) : (
-            /* EDITAIS VERTICALIZADOS (CONCURSOS MÉDIO/SUPERIOR, ENEM, ITA) COM CHECKLIST 6 ETAPAS & EDIÇÃO */
-            <div className="space-y-3">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!newTopicSubj.trim() || !newTopicTitle.trim()) return;
-                  updateWorkspace((ws) => ({
-                    ...ws,
-                    syllabusItems: [
-                      {
-                        id: `syl-${Date.now()}`,
-                        track: activeTrack,
-                        subTrack: 'Personalizado',
-                        subject: newTopicSubj.trim(),
-                        topic: newTopicTitle.trim(),
-                        subtopic: newTopicSubtopic.trim(),
-                        priority: 4,
-                        incidence: 'Alta',
-                        status: 'Teoria',
-                        accuracyPct: 0,
-                        lastReviewDate: TODAY_ISO,
-                        checklist: { ...EMPTY_CHECKLIST },
-                      },
-                      ...ws.syllabusItems,
-                    ],
-                  }), 'Tópico adicionado ao edital.');
-                  setNewTopicSubj('');
-                  setNewTopicTitle('');
-                  setNewTopicSubtopic('');
-                }}
-                className="flex flex-wrap gap-2 text-xs"
-              >
-                <input type="text" value={newTopicSubj} onChange={(e) => setNewTopicSubj(e.target.value)} placeholder="Matéria..." className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                <input type="text" value={newTopicTitle} onChange={(e) => setNewTopicTitle(e.target.value)} placeholder="Novo tópico no edital verticalizado..." className="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                <input type="text" value={newTopicSubtopic} onChange={(e) => setNewTopicSubtopic(e.target.value)} placeholder="Subtópico (opcional)" className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                <button type="submit" className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-medium">+ Adicionar Tópico</button>
-              </form>
-
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 bg-slate-50/70 dark:bg-slate-950/40">
-                      <th className="py-3 px-3 font-medium">Trilha · Matéria</th>
-                      <th className="py-3 px-3 font-medium">Tópico & Checklist (Aula · Resumo · Autoexplicação · Questões · Revisão · Simulado)</th>
-                      <th className="py-3 px-3 font-medium">Status</th>
-                      <th className="py-3 px-3 font-medium text-right">% Acerto</th>
-                      <th className="py-3 px-3 font-medium text-right">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {trackSyllabus.map((item) => (
-                      <tr key={item.id} className="align-top">
-                        {editingSyllabusId === item.id && editSylDraft ? (
-                          <td colSpan={5} className="p-3 bg-indigo-50/40 dark:bg-indigo-950/20">
-                            <div className="space-y-2">
-                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                                <input
-                                  type="text"
-                                  value={editSylDraft.subject}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, subject: e.target.value })}
-                                  placeholder="Matéria"
-                                  className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                                />
-                                <input
-                                  type="text"
-                                  value={editSylDraft.subTrack}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, subTrack: e.target.value })}
-                                  placeholder="Sub-trilha"
-                                  className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                                />
-                                <input
-                                  type="text"
-                                  value={editSylDraft.topic}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, topic: e.target.value })}
-                                  placeholder="Tópico"
-                                  className="sm:col-span-2 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                                />
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
-                                <input
-                                  type="text"
-                                  value={editSylDraft.subtopic}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, subtopic: e.target.value })}
-                                  placeholder="Subtópico"
-                                  className="sm:col-span-2 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                                />
-                                <select
-                                  value={editSylDraft.incidence}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, incidence: e.target.value as StudySyllabusItem['incidence'] })}
-                                  className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                                >
-                                  <option>Muito Alta</option><option>Alta</option><option>Média</option><option>Baixa</option>
-                                </select>
-                                <select
-                                  value={editSylDraft.status}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, status: e.target.value as StudySyllabusItem['status'] })}
-                                  className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                                >
-                                  <option>Teoria</option><option>Resumo</option><option>Flashcards</option><option>Questões</option><option>Dominado</option>
-                                </select>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={editSylDraft.accuracyPct}
-                                  onChange={(e) => setEditSylDraft({ ...editSylDraft, accuracyPct: Math.min(100, Math.max(0, Number(e.target.value))) })}
-                                  className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                                />
-                                <div className="flex justify-end gap-1.5">
-                                  <button type="button" onClick={() => { setEditingSyllabusId(null); setEditSylDraft(null); }} className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700">
-                                    Cancelar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      updateWorkspace((ws) => ({
-                                        ...ws,
-                                        syllabusItems: ws.syllabusItems.map((s) =>
-                                          s.id === item.id ? { ...s, ...editSylDraft } : s,
-                                        ),
-                                      }), 'Tópico atualizado.');
-                                      setEditingSyllabusId(null);
-                                      setEditSylDraft(null);
-                                    }}
-                                    className="px-3 py-1 rounded bg-indigo-600 text-white font-medium"
-                                  >
-                                    Salvar
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                        ) : (
-                          <>
-                            <td className="py-3 px-3 whitespace-nowrap">
-                              <div className="font-semibold text-slate-900 dark:text-white">{item.subject}</div>
-                              <div className="text-[11px] text-slate-500">{item.subTrack} · P{item.priority} · {item.incidence}</div>
-                            </td>
-                            <td className="py-3 px-3 space-y-2">
-                              <div>
-                                <div className="font-semibold text-slate-900 dark:text-white">{item.topic}</div>
-                                {item.subtopic && <div className="text-[11px] text-slate-500">{item.subtopic}</div>}
-                              </div>
-                              {renderStudyChecklist(
-                                item.checklist,
-                                (stepKey) =>
-                                  updateWorkspace((ws) => ({
-                                    ...ws,
-                                    syllabusItems: ws.syllabusItems.map((s) =>
-                                      s.id === item.id
-                                        ? {
-                                            ...s,
-                                            lastReviewDate: TODAY_ISO,
-                                            checklist: { ...(s.checklist || EMPTY_CHECKLIST), [stepKey]: !(s.checklist?.[stepKey]) },
-                                          }
-                                        : s,
-                                    ),
-                                  })),
-                                item.topic,
-                              )}
-                            </td>
-                            <td className="py-3 px-3">
-                              <select
-                                aria-label={`Status tópico ${item.topic}`}
-                                value={item.status}
-                                onChange={(e) =>
-                                  updateWorkspace((ws) => ({
-                                    ...ws,
-                                    syllabusItems: ws.syllabusItems.map((s) =>
-                                      s.id === item.id ? { ...s, status: e.target.value as StudySyllabusItem['status'] } : s,
-                                    ),
-                                  }))
-                                }
-                                className="bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-xs"
-                              >
-                                <option>Teoria</option><option>Resumo</option><option>Flashcards</option><option>Questões</option><option>Dominado</option>
-                              </select>
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                              <input
-                                type="number"
-                                min={0}
-                                max={100}
-                                aria-label={`Acerto ${item.topic}`}
-                                value={item.accuracyPct}
-                                onChange={(e) =>
-                                  updateWorkspace((ws) => ({
-                                    ...ws,
-                                    syllabusItems: ws.syllabusItems.map((s) =>
-                                      s.id === item.id ? { ...s, accuracyPct: Math.min(100, Math.max(0, Number(e.target.value))) } : s,
-                                    ),
-                                  }))
-                                }
-                                className="w-12 text-right bg-transparent border-b border-slate-300 dark:border-slate-700"
-                              />%
-                            </td>
-                            <td className="py-3 px-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingSyllabusId(item.id);
-                                    setEditSylDraft({
-                                      subject: item.subject,
-                                      subTrack: item.subTrack,
-                                      topic: item.topic,
-                                      subtopic: item.subtopic,
-                                      priority: item.priority,
-                                      incidence: item.incidence,
-                                      status: item.status,
-                                      accuracyPct: item.accuracyPct,
-                                      lastReviewDate: item.lastReviewDate,
-                                    });
-                                  }}
-                                  aria-label={`Editar tópico ${item.topic}`}
-                                  className="p-1 text-slate-400 hover:text-indigo-600"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => updateWorkspace((ws) => ({ ...ws, syllabusItems: ws.syllabusItems.filter((s) => s.id !== item.id) }), 'Tópico removido do edital.')}
-                                  aria-label={`Excluir tópico ${item.topic}`}
-                                  className="p-1 text-slate-400 hover:text-red-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <div className="space-y-4">
+              <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+                    Trilha de Provas &amp; Avaliações
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Organize os conteúdos de provas, vestibulares e avaliações discursivas com checklist de 6 etapas e controle de taxa de acerto.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('erros')}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Abrir Simulados &amp; Caderno de Erros
+                </button>
               </div>
+              {renderVerticalizedSyllabus(['prova'], 'prova')}
             </div>
           )}
         </div>
@@ -3910,7 +4676,7 @@ export const StudyModule: React.FC = () => {
               className="grid grid-cols-1 md:grid-cols-6 gap-2 text-xs"
             >
               <select value={errOrigin} onChange={(e) => setErrOrigin(e.target.value as MistakeLog['origin'])} className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                <option>ITA</option><option>ENEM</option><option>Concurso</option><option>Universidade</option>
+                <option>ENEM</option><option>Prova</option><option>Concurso</option><option>Universidade</option>
               </select>
               <input type="text" value={errSubject} onChange={(e) => setErrSubject(e.target.value)} placeholder="Matéria" className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               <input type="text" value={errTopic} onChange={(e) => setErrTopic(e.target.value)} placeholder="Tópico *" className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
@@ -3934,7 +4700,7 @@ export const StudyModule: React.FC = () => {
                           onChange={(e) => setEditMistakeDraft({ ...editMistakeDraft, origin: e.target.value as MistakeLog['origin'] })}
                           className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                         >
-                          <option>ITA</option><option>ENEM</option><option>Concurso</option><option>Universidade</option>
+                          <option>ENEM</option><option>Prova</option><option>Concurso</option><option>Universidade</option>
                         </select>
                         <input
                           type="text"

@@ -38,6 +38,12 @@ import {
   createSeededWorkspace,
 } from '../data/seedData';
 import {
+  buildDefaultStudyPrepConfig,
+  buildDefaultStudySessions,
+  buildEnemMedicinaFlashcards,
+  buildEnemMedicinaSyllabusItems,
+} from '../data/enemMedicina2027';
+import {
   DEFAULT_KANBAN_COLUMNS,
   DEFAULT_PILLARS,
   DEFAULT_VEHICLE_COLORS,
@@ -48,9 +54,14 @@ import {
   buildAnimationOneMonthSchedule,
   buildDefaultMicaelTimeLogs,
   buildVehicleThreeMonthSchedule,
+  captureDeletedItemsIntoTrash,
   deriveFlashcardDecks,
+  emptyWorkspaceTrash,
   formatFirebaseAuthError,
   normalizeModuleOrder,
+  permanentlyDeleteTrashItem,
+  restoreAllTrashItems,
+  restoreTrashItemFromWorkspace,
 } from '../utils/mnLogic';
 
 const STORAGE_KEY = 'mn_organiza_local_workspaces_v2';
@@ -83,9 +94,17 @@ interface PlatformContextValue {
   activeWorkspace: WorkspaceData;
   activeWorkspaceId: string;
   selectWorkspace: (id: string) => void;
-  updateWorkspace: (updater: (prev: WorkspaceData) => WorkspaceData, undoLabel?: string) => void;
+  updateWorkspace: (
+    updater: (prev: WorkspaceData) => WorkspaceData,
+    undoLabel?: string,
+    options?: { skipTrash?: boolean },
+  ) => void;
   createNewWorkspace: (name: string, mode: 'seeded' | 'empty') => Promise<void>;
   deleteWorkspace: (id: string) => Promise<void>;
+  restoreTrashItem: (trashId: string) => void;
+  restoreAllTrash: () => void;
+  permanentlyDeleteTrash: (trashId: string) => void;
+  emptyTrash: () => void;
   clearTemplateSeeds: () => void;
   importModuleTemplate: (moduleKey: ModuleKey) => void;
   startDemoMode: (mode: 'seeded' | 'empty') => void;
@@ -225,7 +244,105 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     return next;
   });
   merged.flashcardDecks = deriveFlashcardDecks(merged.flashcards, merged.flashcardDecks);
-  merged.moduleOrder = normalizeModuleOrder(merged.moduleOrder);
+  merged.customModules = Array.isArray(ws.customModules) ? ws.customModules : [];
+  merged.moduleOverrides = ws.moduleOverrides && typeof ws.moduleOverrides === 'object' ? ws.moduleOverrides : {};
+  merged.trashItems = Array.isArray(ws.trashItems) ? ws.trashItems : [];
+  merged.moduleOrder = normalizeModuleOrder(merged.moduleOrder, merged.customModules);
+  merged.studyCategories = Array.isArray(ws.studyCategories) ? ws.studyCategories : [];
+  merged.studyCategoryOverrides =
+    ws.studyCategoryOverrides && typeof ws.studyCategoryOverrides === 'object' ? ws.studyCategoryOverrides : {};
+  merged.studySessionLogs = Array.isArray(ws.studySessionLogs)
+    ? ws.studySessionLogs
+    : base.mode === 'seeded'
+      ? buildDefaultStudySessions()
+      : [];
+  merged.studyPrepConfig = ws.studyPrepConfig && ws.studyPrepConfig.targetExam
+    ? ws.studyPrepConfig
+    : buildDefaultStudyPrepConfig();
+  merged.enemMedicinaProgress = ws.enemMedicinaProgress
+    ? {
+        watchedLessonIds: Array.isArray(ws.enemMedicinaProgress.watchedLessonIds)
+          ? ws.enemMedicinaProgress.watchedLessonIds
+          : [],
+        answeredQuestions:
+          ws.enemMedicinaProgress.answeredQuestions && typeof ws.enemMedicinaProgress.answeredQuestions === 'object'
+            ? ws.enemMedicinaProgress.answeredQuestions
+            : {},
+        completedPhaseIds: Array.isArray(ws.enemMedicinaProgress.completedPhaseIds)
+          ? ws.enemMedicinaProgress.completedPhaseIds
+          : [],
+        completedScheduleIds: Array.isArray(ws.enemMedicinaProgress.completedScheduleIds)
+          ? ws.enemMedicinaProgress.completedScheduleIds
+          : [],
+      }
+    : base.enemMedicinaProgress || {
+        watchedLessonIds: [],
+        answeredQuestions: {},
+        completedPhaseIds: [],
+        completedScheduleIds: [],
+      };
+  merged.essaySubmissions = Array.isArray(ws.essaySubmissions) ? ws.essaySubmissions : [];
+  merged.concursoProgress = ws.concursoProgress
+    ? {
+        targetConcursoId: ws.concursoProgress.targetConcursoId || 'open-pmsp-2027',
+        watchedModuleIds: Array.isArray(ws.concursoProgress.watchedModuleIds)
+          ? ws.concursoProgress.watchedModuleIds
+          : [],
+        completedScheduleIds: Array.isArray(ws.concursoProgress.completedScheduleIds)
+          ? ws.concursoProgress.completedScheduleIds
+          : [],
+        answeredQuestions:
+          ws.concursoProgress.answeredQuestions && typeof ws.concursoProgress.answeredQuestions === 'object'
+            ? ws.concursoProgress.answeredQuestions
+            : {},
+      }
+    : {
+        targetConcursoId: 'open-pmsp-2027',
+        watchedModuleIds: [],
+        completedScheduleIds: [],
+        answeredQuestions: {},
+      };
+
+  // Migrate legacy 'ita' / 'ITA' study records to 'prova' / 'Prova'
+  merged.syllabusItems = merged.syllabusItems.map((s) => {
+    const rawTrack = String(s.track);
+    if (rawTrack === 'ita') {
+      return {
+        ...s,
+        track: 'prova',
+        subTrack: s.subTrack.replace(/\bITA\b/g, 'Provas'),
+        subject: s.subject.replace(/\bITA\b/g, '— Provas'),
+      };
+    }
+    return s;
+  });
+  merged.mistakeLogs = merged.mistakeLogs.map((m) =>
+    String(m.origin) === 'ITA' ? { ...m, origin: 'Prova' as const } : m,
+  );
+  merged.examAttempts = merged.examAttempts.map((ex) =>
+    ex.track === 'ITA'
+      ? { ...ex, track: 'Prova', title: ex.title.replace(/\bITA\b/g, 'Prova') }
+      : ex,
+  );
+  merged.flashcards = merged.flashcards.map((fc) =>
+    fc.deckName.startsWith('ITA ·') ? { ...fc, deckName: fc.deckName.replace(/^ITA ·/, 'Provas ·') } : fc,
+  );
+  merged.flashcardDecks = deriveFlashcardDecks(merged.flashcards, merged.flashcardDecks);
+
+  // Merge ENEM 2027 Medicina syllabus & flashcards into seeded workspaces if not yet present
+  if (merged.mode === 'seeded') {
+    if (!merged.flashcards.some((f) => f.id.startsWith('fc-enem-med-'))) {
+      const existingCardIds = new Set(merged.flashcards.map((f) => f.id));
+      const missingMedCards = buildEnemMedicinaFlashcards().filter((c) => !existingCardIds.has(c.id));
+      merged.flashcards = [...merged.flashcards, ...missingMedCards];
+      merged.flashcardDecks = deriveFlashcardDecks(merged.flashcards, merged.flashcardDecks);
+    }
+    if (!merged.syllabusItems.some((s) => s.id.startsWith('syl-enem27-'))) {
+      const existingSylIds = new Set(merged.syllabusItems.map((s) => s.id));
+      const missingMedSyl = buildEnemMedicinaSyllabusItems().filter((s) => !existingSylIds.has(s.id));
+      merged.syllabusItems = [...merged.syllabusItems, ...missingMedSyl];
+    }
+  }
 
   // Backfill detailed 3-month vehicle build schedules & 1-month 3D Animation schedule in seeded workspaces
   if (merged.mode === 'seeded' && merged.tasks.length > 0) {
@@ -295,6 +412,41 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
       (f) => f.id.startsWith('fc-en-') && !existingCardIds.has(f.id),
     );
     merged.flashcards = [...merged.flashcards, ...missingEnglishCards];
+  }
+
+  // Backfill full Monday–Sunday meals & workouts into existing seeded workspaces
+  if (merged.mode === 'seeded') {
+    const mealDaysPresent = new Set(merged.mealPlan.map((m) => m.day));
+    if (merged.mealPlan.length > 0 && mealDaysPresent.size <= 1 && mealDaysPresent.has('Segunda')) {
+      const existingMealIds = new Set(merged.mealPlan.map((m) => m.id));
+      const extraMeals = base.mealPlan.filter((m) => !existingMealIds.has(m.id));
+      merged.mealPlan = [
+        ...merged.mealPlan.map((m) => ({
+          ...m,
+          time: m.time || base.mealPlan.find((bm) => bm.id === m.id)?.time,
+        })),
+        ...extraMeals,
+      ];
+    }
+    if (!merged.workouts.some((w) => w.weekday)) {
+      const baseById = new Map(base.workouts.map((w) => [w.id, w]));
+      const existingWIds = new Set(merged.workouts.map((w) => w.id));
+      merged.workouts = [
+        ...merged.workouts.map((w) => {
+          const seedW = baseById.get(w.id);
+          return seedW
+            ? {
+                ...w,
+                weekday: w.weekday ?? seedW.weekday,
+                startTime: w.startTime ?? seedW.startTime,
+                endTime: w.endTime ?? seedW.endTime,
+                durationMin: w.durationMin ?? seedW.durationMin,
+              }
+            : w;
+        }),
+        ...base.workouts.filter((w) => !existingWIds.has(w.id)),
+      ];
+    }
   }
 
   // Backfill checklist on syllabusItems
@@ -588,12 +740,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const updateWorkspace = useCallback(
-    (updater: (prev: WorkspaceData) => WorkspaceData, undoLabel?: string) => {
+    (
+      updater: (prev: WorkspaceData) => WorkspaceData,
+      undoLabel?: string,
+      options?: { skipTrash?: boolean },
+    ) => {
       setWorkspaces((prevList) => {
         const current = prevList.find((w) => w.id === activeWorkspaceId) || prevList[0];
         if (!current) return prevList;
         const snapshot = current;
-        const nextWs = updater(current);
+        const rawNext = updater(current);
+        const nextWs = options?.skipTrash ? rawNext : captureDeletedItemsIntoTrash(current, rawNext);
         persistWorkspaceToCloud(nextWs);
 
         if (undoLabel) {
@@ -608,6 +765,44 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     },
     [activeWorkspaceId, persistWorkspaceToCloud, showUndo],
   );
+
+  const restoreTrashItem = useCallback(
+    (trashId: string) => {
+      updateWorkspace(
+        (ws) => restoreTrashItemFromWorkspace(ws, trashId).workspace,
+        'Item restaurado da lixeira.',
+        { skipTrash: true },
+      );
+    },
+    [updateWorkspace],
+  );
+
+  const restoreAllTrash = useCallback(() => {
+    updateWorkspace(
+      (ws) => restoreAllTrashItems(ws).workspace,
+      'Todos os itens da lixeira foram restaurados.',
+      { skipTrash: true },
+    );
+  }, [updateWorkspace]);
+
+  const permanentlyDeleteTrash = useCallback(
+    (trashId: string) => {
+      updateWorkspace(
+        (ws) => permanentlyDeleteTrashItem(ws, trashId),
+        undefined,
+        { skipTrash: true },
+      );
+    },
+    [updateWorkspace],
+  );
+
+  const emptyTrash = useCallback(() => {
+    updateWorkspace(
+      (ws) => emptyWorkspaceTrash(ws),
+      undefined,
+      { skipTrash: true },
+    );
+  }, [updateWorkspace]);
 
   const createNewWorkspace = useCallback(
     async (name: string, mode: 'seeded' | 'empty') => {
@@ -691,6 +886,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         mistakeLogs: ws.mistakeLogs.filter((x) => !x.isTemplateSeed),
         uniCourses: ws.uniCourses.filter((x) => !x.isTemplateSeed),
         externalCourses: (ws.externalCourses || []).filter((x) => !x.isTemplateSeed),
+        studySessionLogs: (ws.studySessionLogs || []).filter((x) => !x.isTemplateSeed),
         mindMaps: ws.mindMaps.filter((x) => !x.isTemplateSeed),
         alarms: ws.alarms.filter((x) => !x.isTemplateSeed),
         productsServices: ws.productsServices.filter((x) => !x.isTemplateSeed),
@@ -772,6 +968,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               mistakeLogs: buildSeedMistakes(),
               uniCourses: buildSeedUniCourses(),
               externalCourses: buildSeedExternalCourses(),
+              studySessionLogs: buildDefaultStudySessions(),
+              studyPrepConfig: buildDefaultStudyPrepConfig(),
             };
           case 'mapa_mental':
             return { ...ws, mindMaps: buildSeedMindMaps() };
@@ -780,7 +978,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           default:
             return ws;
         }
-      }, 'Modelo do módulo importado com sucesso.');
+      }, 'Modelo do módulo importado com sucesso.', { skipTrash: true });
     },
     [updateWorkspace],
   );
@@ -834,7 +1032,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const parsed = JSON.parse(jsonText) as Partial<WorkspaceData>;
         if (!parsed || !Array.isArray(parsed.tasks)) return false;
         const norm = normalizeWorkspace({ ...parsed, id: activeWorkspace.id });
-        updateWorkspace(() => norm, 'Backup JSON restaurado.');
+        updateWorkspace(() => norm, 'Backup JSON restaurado.', { skipTrash: true });
         return true;
       } catch {
         return false;
@@ -867,6 +1065,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateWorkspace,
         createNewWorkspace,
         deleteWorkspace,
+        restoreTrashItem,
+        restoreAllTrash,
+        permanentlyDeleteTrash,
+        emptyTrash,
         clearTemplateSeeds,
         importModuleTemplate,
         startDemoMode,
