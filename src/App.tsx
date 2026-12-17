@@ -14,6 +14,7 @@ import { TeamModule } from './modules/TeamModule';
 import { CurriculumModule } from './modules/CurriculumModule';
 import { PortfolioModule } from './modules/PortfolioModule';
 import { StudyModule } from './modules/StudyModule';
+import { VisualSummariesModule } from './modules/VisualSummariesModule';
 import { MindMapModule } from './modules/MindMapModule';
 import { AlarmsModule } from './modules/AlarmsModule';
 import { SettingsModule } from './modules/SettingsModule';
@@ -177,6 +178,8 @@ const PlatformRouter: React.FC = () => {
         return <PortfolioModule />;
       case 'estudos':
         return <StudyModule />;
+      case 'resumos_visuais':
+        return <VisualSummariesModule />;
       case 'mapa_mental':
         return <MindMapModule />;
       case 'alarmes':

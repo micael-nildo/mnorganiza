@@ -65,6 +65,11 @@ import { FolderLinkButton } from '../components/FolderLinkButton';
 import { StudyMetricsPanel } from '../components/StudyMetricsPanel';
 import { StudySpaceEvolutionPanel } from '../components/StudySpaceEvolutionPanel';
 import { EnemMedicinaHub, createFlashcardsFromEnemLesson } from '../components/EnemMedicinaHub';
+import {
+  buildDefaultEnemLearningTopics,
+  generateFlashcardsForEnemTopic,
+  generateFlashcardsForStudiedEnemTopics,
+} from '../data/enemCurriculum';
 import { ConcursosHub } from '../components/ConcursosHub';
 import { StudyCategoryView } from '../components/StudyCategoryView';
 import { MODULE_ICON_OPTIONS, resolveModuleIcon } from '../utils/moduleIcons';
@@ -81,7 +86,6 @@ import type {
   MistakeRootCause,
   StudyCategoryDefinition,
   StudyChecklist,
-  StudyNote,
   StudySyllabusItem,
   StudyTrack,
   UniCourse,
@@ -95,7 +99,6 @@ type BuiltinStudyTab =
   | 'concursos'
   | 'provas_cursos'
   | 'fsrs'
-  | 'resumos'
   | 'erros'
   | 'metricas';
 type StudyTab = BuiltinStudyTab | string;
@@ -148,13 +151,6 @@ const BUILTIN_STUDY_CATEGORIES: Array<{
     defaultDescription: 'Flashcards científicos com repetição espaçada e mídia',
     defaultIcon: 'Brain',
     defaultColor: '#6366F1',
-  },
-  {
-    key: 'resumos',
-    defaultLabel: 'Resumos & Grafo',
-    defaultDescription: 'Notas Cornell/Feynman em LaTeX com grafo de conexões',
-    defaultIcon: 'BookOpen',
-    defaultColor: '#8B5CF6',
   },
   {
     key: 'erros',
@@ -229,7 +225,7 @@ function computeWordMatchPct(typed: string, expected: string): number {
 }
 
 export const StudyModule: React.FC = () => {
-  const { activeWorkspace, updateWorkspace, importModuleTemplate } = usePlatform();
+  const { activeWorkspace, updateWorkspace, importModuleTemplate, setActiveModule } = usePlatform();
   const [tab, setTab] = useState<StudyTab>('espaco');
 
   // Study Category Manager (Create / Edit / Hide / Delete)
@@ -288,7 +284,6 @@ export const StudyModule: React.FC = () => {
   const [mathTarget, setMathTarget] = useState<'front' | 'back'>('front');
   const frontTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const backTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Audio / Video / Speech Practice State
   const [isSpeakingTts, setIsSpeakingTts] = useState(false);
@@ -309,9 +304,6 @@ export const StudyModule: React.FC = () => {
   const [occBoxes, setOccBoxes] = useState<Array<{ id: string; x: number; y: number; w: number; h: number; label: string }>>([
     { id: 'b1', x: 20, y: 35, w: 22, h: 20, label: 'Região Oculta 1' },
   ]);
-
-  // Notes State
-  const [selectedNoteId, setSelectedNoteId] = useState<string>(activeWorkspace.studyNotes[0]?.id || '');
 
   // Syllabus & Provas/Cursos sub-view State
   const [provasCursosSub, setProvasCursosSub] = useState<'prova' | 'cursos'>('prova');
@@ -886,9 +878,6 @@ export const StudyModule: React.FC = () => {
       `Flashcard FSRS criado a partir do erro em ${mistake.topic} e adicionado à fila de hoje!`,
     );
   };
-
-  const activeNote =
-    activeWorkspace.studyNotes.find((n) => n.id === selectedNoteId) || activeWorkspace.studyNotes[0] || null;
 
   // Pareto Chart of Mistake Root Causes
   const paretoData = useMemo(() => {
@@ -1496,13 +1485,13 @@ export const StudyModule: React.FC = () => {
   if (
     activeWorkspace.syllabusItems.length === 0 &&
     activeWorkspace.flashcards.length === 0 &&
-    activeWorkspace.studyNotes.length === 0 &&
+    (activeWorkspace.enemTopics || []).length === 0 &&
     customCategories.length === 0
   ) {
     return (
       <EmptyModuleState
         title="Central de Estudos sem editais ou flashcards"
-        description="Crie seu primeiro flashcard FSRS ou importe a preparação ENEM 2027 Medicina, Provas, Concursos, resumos LaTeX e Caderno de Erros."
+        description="Crie seu primeiro flashcard FSRS ou importe a preparação ENEM 2027 Medicina, Provas, Concursos e Caderno de Erros."
         primaryLabel="Criar primeiro Flashcard"
         onCreateFirst={() => {
           setTab('fsrs');
@@ -1559,6 +1548,14 @@ export const StudyModule: React.FC = () => {
                   {hiddenOrDeletedCount} oculta(s)
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              data-testid="btn-open-visual-summaries"
+              onClick={() => setActiveModule('resumos_visuais')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white hover:opacity-95 transition-opacity cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Resumos Visuais
             </button>
           </div>
         </div>
@@ -3211,177 +3208,6 @@ export const StudyModule: React.FC = () => {
         </div>
       )}
 
-      {/* SUBTAB 2: RESUMOS OBSIDIAN + CORNELL + LATEX + GRAFO */}
-      {tab === 'resumos' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4 space-y-4">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display font-semibold text-sm">Notas & Tags Hierárquicas</h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const n: StudyNote = {
-                      id: `note-${Date.now()}`,
-                      title: 'Nova Nota Cornell / Feynman',
-                      tagPath: 'Estudo::ENEM::Geral',
-                      cuesMd: '- Conceito central?',
-                      contentMd: 'Escreva suas equações em LaTeX: $$E = mc^2$$ e conecte com [[Equação de Nernst e Pilhas]].',
-                      summaryMd: 'Resumo em 2 linhas.',
-                      backlinks: [],
-                    };
-                    updateWorkspace((ws) => ({ ...ws, studyNotes: [n, ...ws.studyNotes] }));
-                    setSelectedNoteId(n.id);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium"
-                >
-                  <Plus className="w-3 h-3" /> Nota
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                {activeWorkspace.studyNotes.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => setSelectedNoteId(n.id)}
-                    className={`w-full text-left p-2.5 rounded-lg border text-xs transition-colors ${
-                      activeNote?.id === n.id
-                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                    }`}
-                  >
-                    <div className="font-semibold text-slate-900 dark:text-white">{n.title}</div>
-                    <div className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5">{n.tagPath}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Knowledge Graph SVG */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-              <h3 className="font-display font-semibold text-xs text-slate-500 mb-2">Grafo de Conexões [[wikilinks]]</h3>
-              <svg viewBox="0 0 320 170" className="w-full h-40">
-                {activeWorkspace.studyNotes.map((n, idx) => {
-                  const angle = (idx / Math.max(1, activeWorkspace.studyNotes.length)) * Math.PI * 2;
-                  const x1 = 160 + Math.cos(angle) * 95;
-                  const y1 = 85 + Math.sin(angle) * 52;
-                  return (
-                    <g key={n.id}>
-                      {n.backlinks.map((linkTitle) => {
-                        const tIdx = activeWorkspace.studyNotes.findIndex((x) => x.title.toLowerCase().includes(linkTitle.toLowerCase().slice(0, 12)));
-                        if (tIdx < 0 || tIdx === idx) return null;
-                        const a2 = (tIdx / Math.max(1, activeWorkspace.studyNotes.length)) * Math.PI * 2;
-                        const x2 = 160 + Math.cos(a2) * 95;
-                        const y2 = 85 + Math.sin(a2) * 52;
-                        return <line key={linkTitle} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#6366f1" strokeOpacity={0.45} strokeWidth={1.5} />;
-                      })}
-                      <circle cx={x1} cy={y1} r={activeNote?.id === n.id ? 9 : 6} fill={activeNote?.id === n.id ? '#4F46E5' : '#94a3b8'} className="cursor-pointer" onClick={() => setSelectedNoteId(n.id)} />
-                      <text x={x1} y={y1 + 18} textAnchor="middle" fontSize="9" fill="currentColor" className="fill-slate-600 dark:fill-slate-300">
-                        {n.title.slice(0, 18)}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
-
-          {activeNote && (
-            <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <input
-                  type="text"
-                  value={activeNote.title}
-                  onChange={(e) =>
-                    updateWorkspace((ws) => ({
-                      ...ws,
-                      studyNotes: ws.studyNotes.map((n) => (n.id === activeNote.id ? { ...n, title: e.target.value } : n)),
-                    }))
-                  }
-                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-display font-semibold text-sm"
-                />
-                <input
-                  type="text"
-                  value={activeNote.tagPath}
-                  onChange={(e) =>
-                    updateWorkspace((ws) => ({
-                      ...ws,
-                      studyNotes: ws.studyNotes.map((n) => (n.id === activeNote.id ? { ...n, tagPath: e.target.value } : n)),
-                    }))
-                  }
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
-                <div className="md:col-span-4 space-y-1.5">
-                  <label className="font-semibold text-slate-600 dark:text-slate-400">Perguntas-Chave (Cornell)</label>
-                  <textarea
-                    rows={8}
-                    value={activeNote.cuesMd}
-                    onChange={(e) =>
-                      updateWorkspace((ws) => ({
-                        ...ws,
-                        studyNotes: ws.studyNotes.map((n) => (n.id === activeNote.id ? { ...n, cuesMd: e.target.value } : n)),
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                  />
-                </div>
-                <div className="md:col-span-8 space-y-1.5">
-                  <label className="font-semibold text-slate-600 dark:text-slate-400">Editor Markdown + LaTeX + [[wikilinks]]</label>
-                  <textarea
-                    ref={noteTextareaRef}
-                    rows={8}
-                    value={activeNote.contentMd}
-                    onChange={(e) =>
-                      updateWorkspace((ws) => ({
-                        ...ws,
-                        studyNotes: ws.studyNotes.map((n) => (n.id === activeNote.id ? { ...n, contentMd: e.target.value } : n)),
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-                  />
-                </div>
-              </div>
-
-              <MathKeyboard
-                targetLabel="Resumo LaTeX"
-                compact
-                defaultOpen={false}
-                onInsert={(snippet) => {
-                  const ref = noteTextareaRef.current;
-                  const cur = activeNote.contentMd;
-                  const start = ref?.selectionStart ?? cur.length;
-                  const end = ref?.selectionEnd ?? cur.length;
-                  const next = cur.slice(0, start) + snippet + cur.slice(end);
-                  updateWorkspace((ws) => ({
-                    ...ws,
-                    studyNotes: ws.studyNotes.map((n) => (n.id === activeNote.id ? { ...n, contentMd: next } : n)),
-                  }));
-                }}
-              />
-
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">Pré-visualização Renderizada (KaTeX)</div>
-                <MathText
-                  text={activeNote.contentMd}
-                  className="text-sm text-slate-800 dark:text-slate-200"
-                  onWikiLinkClick={(title) => {
-                    const found = activeWorkspace.studyNotes.find((x) => x.title.toLowerCase().includes(title.toLowerCase()));
-                    if (found) setSelectedNoteId(found.id);
-                  }}
-                />
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
-                  <strong>Síntese Feynman: </strong>
-                  <MathText text={activeNote.summaryMd} className="inline" />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* PÁGINA DEDICADA: ENEM */}
       {tab === 'enem' && (
         <div className="space-y-5" data-testid="study-page-enem">
@@ -3394,11 +3220,71 @@ export const StudyModule: React.FC = () => {
                 completedScheduleIds: [],
               }
             }
+            enemTopics={
+              activeWorkspace.enemTopics && activeWorkspace.enemTopics.length > 0
+                ? activeWorkspace.enemTopics
+                : buildDefaultEnemLearningTopics()
+            }
             existingFlashcardIds={existingFlashcardIdSet}
             essaySubmissions={activeWorkspace.essaySubmissions || []}
             onUpdateProgress={(nextProg) =>
               updateWorkspace((ws) => ({ ...ws, enemMedicinaProgress: nextProg }))
             }
+            onSaveEnemTopics={(nextTopics, toastMsg) =>
+              updateWorkspace((ws) => ({ ...ws, enemTopics: nextTopics }), toastMsg)
+            }
+            onGenerateTopicFlashcards={(topic) => {
+              const allTopicCards = generateFlashcardsForEnemTopic(topic, TODAY_ISO);
+              const newCards = allTopicCards.filter((c) => !existingFlashcardIdSet.has(c.id));
+              if (newCards.length === 0) {
+                updateWorkspace(
+                  (ws) => ws,
+                  `Todos os flashcards de "${topic.title}" já estão no seu baralho FSRS.`,
+                );
+                return;
+              }
+              const cardIds = Array.from(
+                new Set([...(topic.generatedFlashcardIds || []), ...allTopicCards.map((c) => c.id)]),
+              );
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  flashcards: [...newCards, ...ws.flashcards],
+                  enemTopics: (
+                    ws.enemTopics && ws.enemTopics.length > 0
+                      ? ws.enemTopics
+                      : buildDefaultEnemLearningTopics()
+                  ).map((t) => (t.id === topic.id ? { ...t, generatedFlashcardIds: cardIds } : t)),
+                }),
+                `${newCards.length} flashcard(s) gerados para "${topic.title}" no FSRS.`,
+              );
+            }}
+            onGenerateAllStudiedFlashcards={() => {
+              const topics =
+                activeWorkspace.enemTopics && activeWorkspace.enemTopics.length > 0
+                  ? activeWorkspace.enemTopics
+                  : buildDefaultEnemLearningTopics();
+              const { newCards, updatedTopics } = generateFlashcardsForStudiedEnemTopics(
+                topics,
+                TODAY_ISO,
+                existingFlashcardIdSet,
+              );
+              if (newCards.length === 0) {
+                updateWorkspace(
+                  (ws) => ws,
+                  'Nenhum novo flashcard pendente para os assuntos marcados como Estudados.',
+                );
+                return;
+              }
+              updateWorkspace(
+                (ws) => ({
+                  ...ws,
+                  flashcards: [...newCards, ...ws.flashcards],
+                  enemTopics: updatedTopics,
+                }),
+                `${newCards.length} flashcard(s) gerados em lote para todos os assuntos estudados do ENEM.`,
+              );
+            }}
             onSyncLessonFlashcards={(lesson) => {
               const newCards = createFlashcardsFromEnemLesson(lesson, TODAY_ISO).filter(
                 (c) => !existingFlashcardIdSet.has(c.id),

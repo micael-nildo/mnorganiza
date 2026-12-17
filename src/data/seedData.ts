@@ -36,6 +36,8 @@ import {
   type WorkspaceData,
   type WorkoutSession,
 } from '../types/platform';
+import { buildDefaultEnemLearningTopics } from './enemCurriculum';
+import { buildDefaultVisualSummaries } from '../utils/visualSummaryPdf';
 import {
   buildDefaultStudyPrepConfig,
   buildDefaultStudySessions,
@@ -2028,6 +2030,8 @@ export function createSeededWorkspace(id = 'ws-seeded', name = 'MN Completo (Liv
       answeredQuestions: {},
       completedPhaseIds: ['med-p1'],
     },
+    enemTopics: buildDefaultEnemLearningTopics(),
+    visualSummaries: buildDefaultVisualSummaries(),
     mindMaps: buildSeedMindMaps(),
     alarms: buildSeedAlarms(),
     productsServices: buildSeedProductsServices(),
@@ -2286,6 +2290,8 @@ export function createEmptyWorkspace(id = 'ws-empty', name = 'Meu Espaço MN (Do
     studySessionLogs: [],
     studyPrepConfig: buildDefaultStudyPrepConfig(),
     enemMedicinaProgress: { watchedLessonIds: [], answeredQuestions: {}, completedPhaseIds: [] },
+    enemTopics: [],
+    visualSummaries: [],
     mindMaps: [],
     alarms: [],
     productsServices: [],

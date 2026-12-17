@@ -1010,6 +1010,83 @@ export interface ConcursoStudyProgress {
   answeredQuestions: Record<string, { selectedIndex: number; isCorrect: boolean }>;
 }
 
+export type EnemTopicArea =
+  | 'Matemática'
+  | 'Biologia'
+  | 'Química'
+  | 'Física'
+  | 'Linguagens'
+  | 'Humanas'
+  | 'Redação';
+
+export type EnemTopicStage = 1 | 2 | 3 | 4;
+
+export type EnemTopicStudyStatus = 'nao_iniciado' | 'em_estudo' | 'estudado';
+
+export interface EnemLearningTopic {
+  id: string;
+  orderIndex: number;
+  stage: EnemTopicStage;
+  area: EnemTopicArea;
+  title: string;
+  incidence: 'Muito Alta' | 'Alta' | 'Média';
+  prerequisites: string[];
+  detailedSubtopics: string[];
+  keyConcepts: string;
+  estimatedHours: number;
+  youtubeUrl?: string;
+  studyStatus: EnemTopicStudyStatus;
+  linkedLessonId?: string;
+  generatedFlashcardIds?: string[];
+  isCustom?: boolean;
+}
+
+export type VisualSummaryThemeId =
+  | 'indigo'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'violet';
+
+export type VisualSummaryBlockColor =
+  | 'indigo'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'violet'
+  | 'teal'
+  | 'orange';
+
+export type VisualSummaryBlockKind =
+  | 'conceito'
+  | 'formula'
+  | 'dica'
+  | 'alerta'
+  | 'passos'
+  | 'comparacao';
+
+export interface VisualSummaryBlock {
+  id: string;
+  kind: VisualSummaryBlockKind;
+  title: string;
+  content: string;
+  color: VisualSummaryBlockColor;
+  width: 'full' | 'half';
+}
+
+export interface VisualSummaryDoc {
+  id: string;
+  title: string;
+  subtitle: string;
+  subject: string;
+  themeId: VisualSummaryThemeId;
+  blocks: VisualSummaryBlock[];
+  updatedAt: string;
+  isTemplateSeed?: boolean;
+}
+
 export type TrashEntityKey =
   | 'tasks'
   | 'subtasks'
@@ -1100,6 +1177,8 @@ export interface WorkspaceData {
   studySessionLogs?: StudySessionLog[];
   studyPrepConfig?: StudyPrepConfig;
   enemMedicinaProgress?: EnemMedicinaProgress;
+  enemTopics?: EnemLearningTopic[];
+  visualSummaries?: VisualSummaryDoc[];
   essaySubmissions?: EssaySubmission[];
   concursoProgress?: ConcursoStudyProgress;
   mindMaps: MindMapDoc[];
@@ -1126,6 +1205,7 @@ export type BuiltinModuleKey =
   | 'curriculo'
   | 'portfolio'
   | 'estudos'
+  | 'resumos_visuais'
   | 'mapa_mental'
   | 'alarmes'
   | 'configuracoes';
@@ -1138,6 +1218,7 @@ export const DEFAULT_MODULE_ORDER: BuiltinModuleKey[] = [
   'mapa_mental',
   'planejamento',
   'estudos',
+  'resumos_visuais',
   'gestao',
   'produtos',
   'orcamento',

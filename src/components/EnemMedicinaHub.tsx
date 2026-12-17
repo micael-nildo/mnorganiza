@@ -15,6 +15,7 @@ import {
   GraduationCap,
   HelpCircle,
   Layers,
+  ListOrdered,
   PenTool,
   PlayCircle,
   Stethoscope,
@@ -43,7 +44,9 @@ import {
 } from '../utils/studyExport';
 import { InteractiveSimuladoRunner, type RunnerPack } from './InteractiveSimuladoRunner';
 import { EnemEssayStudio } from './EnemEssayStudio';
+import { EnemLogicalPathPanel } from './EnemLogicalPathPanel';
 import type {
+  EnemLearningTopic,
   EnemMedicinaProgress,
   EssaySubmission,
   ExamAttempt,
@@ -53,9 +56,13 @@ import type {
 
 interface EnemMedicinaHubProps {
   progress: EnemMedicinaProgress;
+  enemTopics: EnemLearningTopic[];
   existingFlashcardIds: Set<string>;
   essaySubmissions: EssaySubmission[];
   onUpdateProgress: (next: EnemMedicinaProgress) => void;
+  onSaveEnemTopics: (nextTopics: EnemLearningTopic[], toastMsg?: string) => void;
+  onGenerateTopicFlashcards: (topic: EnemLearningTopic) => void;
+  onGenerateAllStudiedFlashcards: () => void;
   onSyncLessonFlashcards: (lesson: EnemLessonModule) => void;
   onOpenFsrsDeck: (deckName: string) => void;
   onSendMistakeToLog: (mistake: Omit<MistakeLog, 'id'>) => void;
@@ -64,7 +71,7 @@ interface EnemMedicinaHubProps {
   onDeleteEssaySubmission: (id: string) => void;
 }
 
-type EnemPageView = 'conteudos' | 'cronograma' | 'simulados' | 'redacao';
+type EnemPageView = 'trilha' | 'conteudos' | 'cronograma' | 'simulados' | 'redacao';
 type LessonTab = 'aula' | 'resumo' | 'flashcards' | 'questoes';
 
 const AREA_FILTERS: Array<'Todas' | EnemArea> = [
@@ -82,9 +89,13 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E'] as const;
 
 export const EnemMedicinaHub: React.FC<EnemMedicinaHubProps> = ({
   progress,
+  enemTopics,
   existingFlashcardIds,
   essaySubmissions,
   onUpdateProgress,
+  onSaveEnemTopics,
+  onGenerateTopicFlashcards,
+  onGenerateAllStudiedFlashcards,
   onSyncLessonFlashcards,
   onOpenFsrsDeck,
   onSendMistakeToLog,
@@ -92,7 +103,7 @@ export const EnemMedicinaHub: React.FC<EnemMedicinaHubProps> = ({
   onSaveEssaySubmission,
   onDeleteEssaySubmission,
 }) => {
-  const [pageView, setPageView] = useState<EnemPageView>('conteudos');
+  const [pageView, setPageView] = useState<EnemPageView>('trilha');
   const [areaFilter, setAreaFilter] = useState<'Todas' | EnemArea>('Todas');
   const [lessonTabs, setLessonTabs] = useState<Record<string, LessonTab>>({});
   const [activeQuestionIdxByLesson, setActiveQuestionIdxByLesson] = useState<Record<string, number>>({});
@@ -272,12 +283,13 @@ export const EnemMedicinaHub: React.FC<EnemMedicinaHubProps> = ({
           </div>
         </div>
 
-        {/* 4 Main ENEM Page Views */}
+        {/* 5 Main ENEM Page Views */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                ['conteudos', 'Aulas, Resumos Visuais & Questões', BookOpen],
+                ['trilha', `Ordem Lógica & Assuntos (${enemTopics.length})`, ListOrdered],
+                ['conteudos', 'Aulas, Resumos & Questões', BookOpen],
                 ['cronograma', `Cronograma ENEM (${schedulePct}%)`, Calendar],
                 ['simulados', 'Simulados ENEM', ClipboardList],
                 ['redacao', 'Redação & Correção INEP', PenTool],
@@ -331,6 +343,19 @@ export const EnemMedicinaHub: React.FC<EnemMedicinaHubProps> = ({
           </div>
         )}
       </div>
+
+      {/* VIEW 0: ORDEM LÓGICA DE APRENDIZADO & LISTA COMPLETA DE ASSUNTOS */}
+      {pageView === 'trilha' && (
+        <EnemLogicalPathPanel
+          topics={enemTopics}
+          existingFlashcardIds={existingFlashcardIds}
+          onSaveTopics={onSaveEnemTopics}
+          onGenerateTopicFlashcards={onGenerateTopicFlashcards}
+          onGenerateAllStudiedFlashcards={onGenerateAllStudiedFlashcards}
+          onOpenFsrsDeck={onOpenFsrsDeck}
+          onOpenLinkedLesson={jumpToLessonSummary}
+        />
+      )}
 
       {/* VIEW 1: CRONOGRAMA ENEM */}
       {pageView === 'cronograma' && (

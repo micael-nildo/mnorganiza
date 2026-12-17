@@ -43,6 +43,8 @@ import {
   buildEnemMedicinaFlashcards,
   buildEnemMedicinaSyllabusItems,
 } from '../data/enemMedicina2027';
+import { buildDefaultEnemLearningTopics } from '../data/enemCurriculum';
+import { buildDefaultVisualSummaries } from '../utils/visualSummaryPdf';
 import { removeItaStudyTasks } from '../utils/cronogramaHelpers';
 import {
   DEFAULT_KANBAN_COLUMNS,
@@ -251,7 +253,12 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
   merged.moduleOrder = normalizeModuleOrder(merged.moduleOrder, merged.customModules);
   merged.studyCategories = Array.isArray(ws.studyCategories) ? ws.studyCategories : [];
   merged.studyCategoryOverrides =
-    ws.studyCategoryOverrides && typeof ws.studyCategoryOverrides === 'object' ? ws.studyCategoryOverrides : {};
+    ws.studyCategoryOverrides && typeof ws.studyCategoryOverrides === 'object'
+      ? { ...ws.studyCategoryOverrides }
+      : {};
+  if ('resumos' in merged.studyCategoryOverrides) {
+    delete merged.studyCategoryOverrides.resumos;
+  }
   merged.studySessionLogs = Array.isArray(ws.studySessionLogs)
     ? ws.studySessionLogs
     : base.mode === 'seeded'
@@ -282,6 +289,18 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
         completedPhaseIds: [],
         completedScheduleIds: [],
       };
+  merged.enemTopics =
+    Array.isArray(ws.enemTopics) && ws.enemTopics.length > 0
+      ? ws.enemTopics
+      : base.mode === 'seeded'
+        ? buildDefaultEnemLearningTopics()
+        : [];
+  merged.visualSummaries =
+    Array.isArray(ws.visualSummaries) && ws.visualSummaries.length > 0
+      ? ws.visualSummaries
+      : base.mode === 'seeded'
+        ? buildDefaultVisualSummaries()
+        : [];
   merged.essaySubmissions = Array.isArray(ws.essaySubmissions) ? ws.essaySubmissions : [];
   merged.concursoProgress = ws.concursoProgress
     ? {
@@ -983,6 +1002,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               externalCourses: buildSeedExternalCourses(),
               studySessionLogs: buildDefaultStudySessions(),
               studyPrepConfig: buildDefaultStudyPrepConfig(),
+              enemTopics: buildDefaultEnemLearningTopics(),
+            };
+          case 'resumos_visuais':
+            return {
+              ...ws,
+              visualSummaries: buildDefaultVisualSummaries(),
             };
           case 'mapa_mental':
             return { ...ws, mindMaps: buildSeedMindMaps() };

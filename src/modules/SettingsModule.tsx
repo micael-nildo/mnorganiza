@@ -1683,6 +1683,7 @@ export const SettingsModule: React.FC = () => {
                 ['alarmes', 'Relógio & Alarmes'],
                 ['portfolio', 'Artes, Portfólio & Animação 1 Mês'],
                 ['estudos', 'Editais ENEM 2027 Medicina, Provas & FSRS'],
+                ['resumos_visuais', 'Resumos Visuais Coloridos (Modelos LaTeX)'],
               ] as Array<[ModuleKey, string]>
             ).map(([k, lbl]) => (
               <button

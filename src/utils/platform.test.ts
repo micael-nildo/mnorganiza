@@ -498,8 +498,9 @@ test('normalizeModuleOrder preserves custom order, deduplicates, and appends mis
   assert.equal(custom[0], 'configuracoes');
   assert.equal(custom[1], 'estudos');
   assert.equal(custom[2], 'engenharia');
-  assert.equal(custom.length, 15);
-  assert.equal(new Set(custom).size, 15);
+  assert.equal(custom.length, 16);
+  assert.equal(new Set(custom).size, 16);
+  assert.ok(custom.includes('resumos_visuais'));
 });
 
 test('Flashcard decks & cards JSON/CSV export and import roundtrip cleanly', () => {
@@ -806,7 +807,7 @@ test('custom modules integrate with normalizeModuleOrder and Trash Bin captures,
   const orderWithCustom = normalizeModuleOrder(['custom-mod-iot', 'dashboard', 'deleted-mod'], [customMod]);
   assert.equal(orderWithCustom[0], 'custom-mod-iot');
   assert.equal(orderWithCustom.includes('deleted-mod'), false);
-  assert.equal(orderWithCustom.length, 16);
+  assert.equal(orderWithCustom.length, 17);
 
   const wsPrev = createEmptyWorkspace('ws-trash-test', 'Teste Lixeira');
   wsPrev.customModules = [customMod];
@@ -1175,6 +1176,74 @@ test('removeItaStudyTasks strips all ITA study tasks, linked subtasks, and dangl
   assert.equal(cleaned.subtasks.length, 1);
   assert.equal(cleaned.subtasks[0].id, 's-keep');
 });
+
+import {
+  buildDefaultEnemLearningTopics,
+  sortEnemTopicsInLogicalOrder,
+  reorderEnemTopic,
+  generateFlashcardsForEnemTopic,
+  generateFlashcardsForStudiedEnemTopics,
+} from '../data/enemCurriculum';
+import {
+  buildDefaultVisualSummaries,
+  latexToReadablePdfText,
+  createVisualSummaryPdfDocument,
+} from './visualSummaryPdf';
+
+test('ENEM logical learning path orders stages 1..4, supports reordering, and generates flashcards for studied topics', () => {
+  const topics = buildDefaultEnemLearningTopics();
+  assert.ok(topics.length >= 25);
+
+  const sorted = sortEnemTopicsInLogicalOrder([...topics].reverse());
+  for (let i = 1; i < sorted.length; i += 1) {
+    assert.ok(
+      sorted[i - 1].stage <= sorted[i].stage,
+      `Stage out of order at index ${i}`,
+    );
+  }
+
+  // Reorder within stage 1
+  const firstId = sorted[0].id;
+  const secondId = sorted[1].id;
+  const movedDown = reorderEnemTopic(sorted, firstId, 'down');
+  assert.equal(movedDown[0].id, secondId);
+  assert.equal(movedDown[1].id, firstId);
+
+  // Generate flashcards for a single topic
+  const cards = generateFlashcardsForEnemTopic(sorted[0], '2026-12-17');
+  assert.ok(cards.length >= 2);
+  assert.ok(cards[0].deckName.startsWith('ENEM · '));
+
+  // Batch generate only for studied topics without duplicating existing IDs
+  const marked = sorted.map((t, idx) => ({
+    ...t,
+    studyStatus: idx < 2 ? ('estudado' as const) : ('nao_iniciado' as const),
+  }));
+  const existing = new Set<string>(cards.map((c) => c.id));
+  const batch = generateFlashcardsForStudiedEnemTopics(marked, '2026-12-17', existing);
+  assert.ok(batch.newCards.length >= 2);
+  assert.equal(batch.newCards.some((c) => existing.has(c.id)), false);
+  assert.ok((batch.updatedTopics[1].generatedFlashcardIds || []).length >= 2);
+});
+
+test('Visual Summaries LaTeX converter and colorful A4 PDF generator produce clean text and valid PDF output', () => {
+  const summaries = buildDefaultVisualSummaries();
+  assert.ok(summaries.length >= 3);
+
+  const readable = latexToReadablePdfText(
+    '$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$ com $\\Delta \\ge 0$ e $U = R \\cdot i \\implies \\Omega$',
+  );
+  assert.ok(readable.includes('(-b ± sqrt(b² - 4ac))/(2a)'));
+  assert.ok(readable.includes('Delta >= 0'));
+  assert.ok(readable.includes('Ohm'));
+
+  const pdf = createVisualSummaryPdfDocument(summaries[0]);
+  const bytes = pdf.output('arraybuffer');
+  const header = new TextDecoder().decode(new Uint8Array(bytes).slice(0, 5));
+  assert.equal(header, '%PDF-');
+  assert.ok(bytes.byteLength > 2000);
+});
+
 
 
 
