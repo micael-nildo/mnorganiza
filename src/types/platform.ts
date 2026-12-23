@@ -1207,6 +1207,7 @@ export type BuiltinModuleKey =
   | 'estudos'
   | 'resumos_visuais'
   | 'mapa_mental'
+  | 'jogo'
   | 'alarmes'
   | 'configuracoes';
 
@@ -1221,6 +1222,7 @@ export const DEFAULT_MODULE_ORDER: BuiltinModuleKey[] = [
   'resumos_visuais',
   'gestao',
   'produtos',
+  'jogo',
   'orcamento',
   'conteudo',
   'engenharia',

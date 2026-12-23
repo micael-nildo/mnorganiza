@@ -1,9 +1,18 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import { isLocalSessionToken } from '../lib/passwordAuth.ts';
+import { verifySessionTokenInDb } from '../db/authRepo.ts';
+
+export interface AuthenticatedUser {
+  uid: string;
+  email?: string;
+  name?: string;
+  picture?: string;
+  provider?: 'google' | 'email';
+}
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: AuthenticatedUser;
 }
 
 export const requireAuth = async (
@@ -23,8 +32,32 @@ export const requireAuth = async (
     return;
   }
 
+  if (isLocalSessionToken(token)) {
+    const sessionUser = await verifySessionTokenInDb(token);
+    if (!sessionUser) {
+      res.status(401).json({ error: 'Sessão expirada ou inválida. Faça login novamente.' });
+      return;
+    }
+    req.user = {
+      uid: sessionUser.uid,
+      email: sessionUser.email,
+      name: sessionUser.name,
+      picture: sessionUser.avatarUrl,
+      provider: 'email',
+    };
+    next();
+    return;
+  }
+
   try {
-    req.user = await adminAuth.verifyIdToken(token);
+    const decoded = await adminAuth.verifyIdToken(token);
+    req.user = {
+      uid: decoded.uid,
+      email: decoded.email,
+      name: typeof decoded.name === 'string' ? decoded.name : undefined,
+      picture: typeof decoded.picture === 'string' ? decoded.picture : undefined,
+      provider: 'google',
+    };
     next();
     return;
   } catch (error) {

@@ -1,6 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { auth, authFetch, logOut, signInWithGoogle } from '../lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import {
+  auth,
+  authFetch,
+  getEmailSessionToken,
+  logOut,
+  registerWithEmailAccount,
+  signInWithEmailAccount,
+  signInWithGoogle,
+  type AuthAccountUser,
+} from '../lib/firebase';
 import {
   buildSeedAlarms,
   buildSeedBomItems,
@@ -61,6 +70,7 @@ import {
   deriveFlashcardDecks,
   emptyWorkspaceTrash,
   formatFirebaseAuthError,
+  isUnauthorizedDomainError,
   normalizeModuleOrder,
   permanentlyDeleteTrashItem,
   restoreAllTrashItems,
@@ -80,8 +90,9 @@ export type SessionMode = 'loading' | 'unauthenticated' | 'authenticated' | 'dem
 
 interface PlatformContextValue {
   sessionMode: SessionMode;
-  firebaseUser: FirebaseUser | null;
+  firebaseUser: AuthAccountUser | null;
   authError: string | null;
+  authErrorCode: string | null;
   authBusy: boolean;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
@@ -112,6 +123,8 @@ interface PlatformContextValue {
   importModuleTemplate: (moduleKey: ModuleKey) => void;
   startDemoMode: (mode: 'seeded' | 'empty') => void;
   handleGoogleSignIn: () => Promise<void>;
+  handleEmailSignIn: (email: string, password: string) => Promise<boolean>;
+  handleEmailRegister: (name: string, email: string, password: string) => Promise<boolean>;
   handleSignOut: () => Promise<void>;
   showOnboarding: boolean;
   setShowOnboarding: (v: boolean) => void;
@@ -651,8 +664,9 @@ function loadLocalWorkspaces(): WorkspaceData[] {
 
 export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessionMode, setSessionMode] = useState<SessionMode>('loading');
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<AuthAccountUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
@@ -703,35 +717,47 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const hydrateCloudWorkspaces = useCallback(async () => {
+    try {
+      const resp = await authFetch('/api/me/workspaces');
+      if (!resp.ok) throw new Error('Erro ao carregar dados do servidor.');
+      const payload = await resp.json();
+      const serverWorkspaces: WorkspaceData[] = (payload.workspaces || []).map((w: Partial<WorkspaceData>) =>
+        normalizeWorkspace(w),
+      );
+      if (serverWorkspaces.length > 0) {
+        setWorkspaces(serverWorkspaces);
+        setActiveWorkspaceId(serverWorkspaces[0].id);
+        setShowOnboarding(false);
+      } else {
+        setShowOnboarding(true);
+      }
+      setSessionMode('authenticated');
+    } catch (err) {
+      console.error(err);
+      setAuthError('Não foi possível sincronizar com o banco agora. Operando em cache local.');
+      setAuthErrorCode(null);
+      setSessionMode('authenticated');
+    }
+  }, []);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const autostart = params.get('autostart') === '1';
 
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        setFirebaseUser(user);
+        setFirebaseUser({
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+          photoURL: user.photoURL,
+          provider: 'google',
+        });
         setAuthError(null);
-        try {
-          const resp = await authFetch('/api/me/workspaces');
-          if (!resp.ok) throw new Error('Erro ao carregar dados do servidor.');
-          const payload = await resp.json();
-          const serverWorkspaces: WorkspaceData[] = (payload.workspaces || []).map((w: Partial<WorkspaceData>) =>
-            normalizeWorkspace(w),
-          );
-          if (serverWorkspaces.length > 0) {
-            setWorkspaces(serverWorkspaces);
-            setActiveWorkspaceId(serverWorkspaces[0].id);
-            setShowOnboarding(false);
-          } else {
-            setShowOnboarding(true);
-          }
-          setSessionMode('authenticated');
-        } catch (err) {
-          console.error(err);
-          setAuthError('Não foi possível sincronizar com o banco agora. Operando em cache local.');
-          setSessionMode('authenticated');
-        }
-      } else {
+        setAuthErrorCode(null);
+        await hydrateCloudWorkspaces();
+      } else if (!getEmailSessionToken()) {
         setFirebaseUser(null);
         if (autostart) {
           const local = loadLocalWorkspaces();
@@ -745,7 +771,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     return () => unsub();
-  }, []);
+  }, [hydrateCloudWorkspaces]);
 
   useEffect(() => {
     if (sessionMode === 'demo') {
@@ -1052,23 +1078,70 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (authBusy) return;
     setAuthBusy(true);
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await signInWithGoogle();
     } catch (err: unknown) {
-      setAuthError(formatFirebaseAuthError(err));
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      if (isUnauthorizedDomainError(err)) {
+        setAuthErrorCode('auth/unauthorized-domain');
+      }
+      setAuthError(formatFirebaseAuthError(err, host));
     } finally {
       setAuthBusy(false);
     }
   }, [authBusy]);
 
+  const handleEmailSignIn = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      if (authBusy) return false;
+      setAuthBusy(true);
+      setAuthError(null);
+      setAuthErrorCode(null);
+      try {
+        const account = await signInWithEmailAccount(email, password);
+        setFirebaseUser(account);
+        await hydrateCloudWorkspaces();
+        return true;
+      } catch (err: unknown) {
+        setAuthError(err instanceof Error ? err.message : 'E-mail ou senha incorretos.');
+        return false;
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [authBusy, hydrateCloudWorkspaces],
+  );
+
+  const handleEmailRegister = useCallback(
+    async (name: string, email: string, password: string): Promise<boolean> => {
+      if (authBusy) return false;
+      setAuthBusy(true);
+      setAuthError(null);
+      setAuthErrorCode(null);
+      try {
+        const account = await registerWithEmailAccount(name, email, password);
+        setFirebaseUser(account);
+        await hydrateCloudWorkspaces();
+        return true;
+      } catch (err: unknown) {
+        setAuthError(err instanceof Error ? err.message : 'Não foi possível criar a conta.');
+        return false;
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [authBusy, hydrateCloudWorkspaces],
+  );
+
   const handleSignOut = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorCode(null);
     setShowOnboarding(false);
-    if (firebaseUser) {
-      await logOut();
-    }
+    await logOut();
+    setFirebaseUser(null);
     setSessionMode('unauthenticated');
-  }, [firebaseUser]);
+  }, []);
 
   const exportJsonBackup = useCallback(() => {
     const blob = new Blob([JSON.stringify(activeWorkspace, null, 2)], { type: 'application/json' });
@@ -1101,6 +1174,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sessionMode,
         firebaseUser,
         authError,
+        authErrorCode,
         authBusy,
         theme,
         toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
@@ -1127,6 +1201,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         importModuleTemplate,
         startDemoMode,
         handleGoogleSignIn,
+        handleEmailSignIn,
+        handleEmailRegister,
         handleSignOut,
         showOnboarding,
         setShowOnboarding,

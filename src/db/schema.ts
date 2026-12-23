@@ -16,7 +16,19 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   name: text('name').notNull().default('Usuário'),
   avatarUrl: text('avatar_url').default(''),
+  passwordHash: text('password_hash'),
   themePref: text('theme_pref').notNull().default('light'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const userSessions = pgTable('user_sessions', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  revokedAt: timestamp('revoked_at'),
   createdAt: timestamp('created_at').defaultNow(),
 });
 
@@ -411,6 +423,14 @@ export const salesOrders = pgTable('sales_orders', {
 
 export const usersRelations = relations(users, ({ many }) => ({
   workspaces: many(workspaces),
+  sessions: many(userSessions),
+}));
+
+export const userSessionsRelations = relations(userSessions, ({ one }) => ({
+  user: one(users, {
+    fields: [userSessions.userId],
+    references: [users.id],
+  }),
 }));
 
 export const workspacesRelations = relations(workspaces, ({ one, many }) => ({

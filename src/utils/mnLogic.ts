@@ -369,6 +369,15 @@ export function normalizeModuleOrder(
         } else {
           result.push(key);
         }
+      } else if (key === 'jogo') {
+        const produtosIdx = result.indexOf('produtos');
+        if (produtosIdx >= 0) {
+          result.splice(produtosIdx + 1, 0, key);
+        } else {
+          const cfgIdx = result.indexOf('configuracoes');
+          if (cfgIdx >= 0) result.splice(cfgIdx, 0, key);
+          else result.push(key);
+        }
       } else {
         result.push(key);
       }
@@ -2100,7 +2109,22 @@ export function aggregateMicaelWorkedHours(params: {
   };
 }
 
-export function formatFirebaseAuthError(err: unknown): string {
+export function isUnauthorizedDomainError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : '';
+  const rawMsg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return code === 'auth/unauthorized-domain' || rawMsg.includes('auth/unauthorized-domain');
+}
+
+export function buildFirebaseAuthorizedDomainsUrl(projectId: string): string {
+  const clean = String(projectId || '').trim();
+  if (!clean) return 'https://console.firebase.google.com/';
+  return `https://console.firebase.google.com/project/${encodeURIComponent(clean)}/authentication/settings`;
+}
+
+export function formatFirebaseAuthError(err: unknown, hostname?: string): string {
   const code =
     typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
       ? (err as { code: string }).code
@@ -2117,7 +2141,8 @@ export function formatFirebaseAuthError(err: unknown): string {
     return 'O navegador bloqueou o pop-up de login do Google. Permita pop-ups para este site (ou abra o aplicativo em uma nova aba) e clique novamente.';
   }
   if (code === 'auth/unauthorized-domain' || rawMsg.includes('auth/unauthorized-domain')) {
-    return 'Este domínio não está autorizado no Firebase Auth. Acesse o app pela URL oficial de visualização/compartilhamento ou adicione este domínio nas configurações do Firebase.';
+    const hostLabel = hostname ? ` (${hostname})` : '';
+    return `Este domínio${hostLabel} não está autorizado no Firebase Auth. Use o login por E-mail e Senha abaixo agora mesmo ou adicione este domínio nas configurações do Firebase.`;
   }
   if (code === 'auth/network-request-failed' || rawMsg.includes('auth/network-request-failed')) {
     return 'Falha de conexão ao contatar o Google. Verifique sua internet e tente novamente.';

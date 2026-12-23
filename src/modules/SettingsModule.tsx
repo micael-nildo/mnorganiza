@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { UnauthorizedDomainNotice } from '../components/UnauthorizedDomainNotice';
 import { NAV_ITEMS } from '../components/AppShell';
 import { TrashBinSection } from '../components/TrashBinSection';
 import {
@@ -240,6 +241,7 @@ export const SettingsModule: React.FC = () => {
     sessionMode,
     firebaseUser,
     authError,
+    authErrorCode,
     authBusy,
     workspaces,
     activeWorkspace,
@@ -249,6 +251,8 @@ export const SettingsModule: React.FC = () => {
     clearTemplateSeeds,
     importModuleTemplate,
     handleGoogleSignIn,
+    handleEmailSignIn,
+    handleEmailRegister,
     handleSignOut,
     exportJsonBackup,
     importJsonBackup,
@@ -259,6 +263,11 @@ export const SettingsModule: React.FC = () => {
   const [newWsName, setNewWsName] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [showEmailConnect, setShowEmailConnect] = useState(false);
+  const [connectMode, setConnectMode] = useState<'login' | 'register'>('login');
+  const [connectName, setConnectName] = useState('');
+  const [connectEmail, setConnectEmail] = useState('');
+  const [connectPassword, setConnectPassword] = useState('');
 
   // Module Order, Edit, Hide & Custom Module Create
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -1521,26 +1530,35 @@ export const SettingsModule: React.FC = () => {
                 </span>
                 {sessionMode === 'authenticated' && firebaseUser && (
                   <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
-                    Google conectado
+                    {firebaseUser.provider === 'google' ? 'Google conectado' : 'Conta conectada'}
                   </span>
                 )}
               </div>
               <div className="text-xs text-slate-500">
-                {firebaseUser?.email || 'Conecte sua conta Google para sincronizar todos os workspaces no PostgreSQL'}
+                {firebaseUser?.email || 'Conecte sua conta (Google ou E-mail) para sincronizar todos os workspaces no PostgreSQL'}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {sessionMode !== 'authenticated' ? (
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={handleGoogleSignIn}
-                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium disabled:opacity-60"
-              >
-                {authBusy ? 'Conectando...' : 'Conectar Conta Google'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleGoogleSignIn}
+                  className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium disabled:opacity-60"
+                >
+                  {authBusy ? 'Conectando...' : 'Conectar Conta Google'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEmailConnect((v) => !v)}
+                  className="px-3.5 py-2 rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-xs font-medium hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                >
+                  {showEmailConnect ? 'Fechar E-mail' : 'Entrar com E-mail'}
+                </button>
+              </>
             ) : null}
             <button
               type="button"
@@ -1552,10 +1570,85 @@ export const SettingsModule: React.FC = () => {
           </div>
         </div>
 
+        {sessionMode !== 'authenticated' && showEmailConnect && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok =
+                connectMode === 'register'
+                  ? await handleEmailRegister(connectName.trim(), connectEmail.trim(), connectPassword)
+                  : await handleEmailSignIn(connectEmail.trim(), connectPassword);
+              if (ok) {
+                setShowEmailConnect(false);
+                setConnectPassword('');
+              }
+            }}
+            className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                {connectMode === 'register' ? 'Criar conta por E-mail e Senha' : 'Entrar com E-mail e Senha'}
+              </span>
+              <div className="flex items-center gap-1 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setConnectMode('login')}
+                  className={`px-2.5 py-1 rounded ${connectMode === 'login' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-400'}`}
+                >
+                  Entrar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConnectMode('register')}
+                  className={`px-2.5 py-1 rounded ${connectMode === 'register' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-400'}`}
+                >
+                  Criar conta
+                </button>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-2.5">
+              {connectMode === 'register' && (
+                <input
+                  type="text"
+                  value={connectName}
+                  onChange={(e) => setConnectName(e.target.value)}
+                  placeholder="Seu nome"
+                  aria-label="Nome"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              )}
+              <input
+                type="email"
+                value={connectEmail}
+                onChange={(e) => setConnectEmail(e.target.value)}
+                placeholder="seu@email.com"
+                aria-label="E-mail"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <input
+                type="password"
+                value={connectPassword}
+                onChange={(e) => setConnectPassword(e.target.value)}
+                placeholder={connectMode === 'register' ? 'Senha (mín. 8 caracteres)' : 'Sua senha'}
+                aria-label="Senha"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={authBusy}
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60"
+            >
+              {authBusy ? 'Conectando...' : connectMode === 'register' ? 'Criar conta e sincronizar' : 'Entrar agora'}
+            </button>
+          </form>
+        )}
+
         {authError && (
-          <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-            {authError}
-          </div>
+          <UnauthorizedDomainNotice
+            errorMessage={authError}
+            isUnauthorizedDomain={authErrorCode === 'auth/unauthorized-domain'}
+          />
         )}
       </section>
 

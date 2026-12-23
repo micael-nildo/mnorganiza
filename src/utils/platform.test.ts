@@ -499,9 +499,11 @@ test('normalizeModuleOrder preserves custom order, deduplicates, and places resu
   assert.equal(custom[1], 'estudos');
   assert.equal(custom[2], 'resumos_visuais');
   assert.equal(custom[3], 'engenharia');
-  assert.equal(custom.length, 16);
-  assert.equal(new Set(custom).size, 16);
+  assert.equal(custom.indexOf('jogo'), custom.indexOf('produtos') + 1);
+  assert.equal(custom.length, 17);
+  assert.equal(new Set(custom).size, 17);
   assert.ok(custom.includes('resumos_visuais'));
+  assert.ok(custom.includes('jogo'));
 });
 
 test('Flashcard decks & cards JSON/CSV export and import roundtrip cleanly', () => {
@@ -808,7 +810,7 @@ test('custom modules integrate with normalizeModuleOrder and Trash Bin captures,
   const orderWithCustom = normalizeModuleOrder(['custom-mod-iot', 'dashboard', 'deleted-mod'], [customMod]);
   assert.equal(orderWithCustom[0], 'custom-mod-iot');
   assert.equal(orderWithCustom.includes('deleted-mod'), false);
-  assert.equal(orderWithCustom.length, 17);
+  assert.equal(orderWithCustom.length, 18);
 
   const wsPrev = createEmptyWorkspace('ws-trash-test', 'Teste Lixeira');
   wsPrev.customModules = [customMod];
@@ -1244,6 +1246,61 @@ test('Visual Summaries LaTeX converter and colorful A4 PDF generator produce cle
   assert.equal(header, '%PDF-');
   assert.ok(bytes.byteLength > 2000);
 });
+
+import {
+  detectProductDomain,
+  createProductionGameState,
+  stepProductionGame,
+  enqueueProductionBatch,
+  boostWorkerSpeed,
+  upgradeProductionStation,
+  hireExtraWorker,
+} from './gameSimulation';
+
+test('3D Production Game engine adapts 5-stage flow to workspace products, animates workers, completes units, upgrades stations, and hires extra workers', () => {
+  const ws = createSeededWorkspace();
+  const rcProduct = ws.productsServices.find((p) => p.sku === 'PRD-002')!;
+  const bowlProduct = ws.productsServices.find((p) => p.sku === 'PRD-001')!;
+  const archvizService = ws.productsServices.find((p) => p.sku === 'SRV-001')!;
+
+  assert.equal(detectProductDomain(rcProduct), 'engineering');
+  assert.equal(detectProductDomain(bowlProduct), 'food');
+  assert.equal(detectProductDomain(archvizService), 'studio3d');
+
+  let state = createProductionGameState(rcProduct, ws.teamMembers);
+  assert.equal(state.stations.length, 5);
+  assert.equal(state.workers.length, 5);
+  assert.equal(state.workers[0].name, 'Micael Nildo');
+  assert.equal(state.productName, rcProduct.name);
+
+  // Boost worker 1 and enqueue extra batch
+  state = enqueueProductionBatch(state, 2);
+  state = boostWorkerSpeed(state, state.workers[0].id, 8);
+  assert.ok(state.workers[0].boostRemainingSec > 0);
+
+  // Run simulation forward ~35 simulated seconds -> workers walk, process, carry across all 5 stations and finish units
+  let completedEvents = 0;
+  for (let tick = 0; tick < 350; tick += 1) {
+    const res = stepProductionGame(state, 0.1, 2);
+    state = res.state;
+    if (res.unitCompletedThisStep) completedEvents += 1;
+  }
+  assert.ok(state.completedUnits >= 1, 'Expected at least 1 finished unit after full 5-stage flow');
+  assert.equal(completedEvents, state.completedUnits);
+  assert.ok(state.totalRevenue >= state.unitSalePrice);
+  assert.ok(state.totalProfit > 0);
+
+  // Upgrade Station 1
+  const upg = upgradeProductionStation(state, 0);
+  assert.equal(upg.upgraded, true);
+  assert.equal(upg.state.stations[0].level, 2);
+
+  // Hire an extra 3D worker from workspace team
+  const hired = hireExtraWorker(upg.state, 1, ws.teamMembers);
+  assert.equal(hired.hired, true);
+  assert.equal(hired.state.workers.length, 6);
+});
+
 
 
 

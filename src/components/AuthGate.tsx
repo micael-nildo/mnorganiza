@@ -1,11 +1,29 @@
 import React, { useState } from 'react';
-import { Sparkles, FolderPlus, ArrowRight, CheckCircle2, ShieldCheck, Loader2, LogOut } from 'lucide-react';
+import { Sparkles, FolderPlus, ArrowRight, CheckCircle2, ShieldCheck, Loader2, LogOut, Mail, Lock, User } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { UnauthorizedDomainNotice } from './UnauthorizedDomainNotice';
 
 export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardingOnly = false }) => {
-  const { handleGoogleSignIn, handleSignOut, startDemoMode, createNewWorkspace, authError, authBusy, firebaseUser } = usePlatform();
+  const {
+    handleGoogleSignIn,
+    handleEmailSignIn,
+    handleEmailRegister,
+    handleSignOut,
+    startDemoMode,
+    createNewWorkspace,
+    authError,
+    authErrorCode,
+    authBusy,
+    firebaseUser,
+  } = usePlatform();
   const [wsName, setWsName] = useState('Meu Espaço MN 2027');
   const [busy, setBusy] = useState(false);
+
+  const [emailTab, setEmailTab] = useState<'login' | 'register'>('login');
+  const [nameInput, setNameInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [localFormError, setLocalFormError] = useState<string | null>(null);
 
   const handleChooseMode = async (mode: 'seeded' | 'empty') => {
     setBusy(true);
@@ -20,6 +38,29 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalFormError(null);
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setLocalFormError('Informe um endereço de e-mail válido.');
+      return;
+    }
+    if (emailTab === 'register' && passwordInput.length < 8) {
+      setLocalFormError('A senha precisa ter pelo menos 8 caracteres.');
+      return;
+    }
+    if (emailTab === 'login' && !passwordInput) {
+      setLocalFormError('Informe sua senha para continuar.');
+      return;
+    }
+    if (emailTab === 'register') {
+      await handleEmailRegister(nameInput.trim(), trimmedEmail, passwordInput);
+    } else {
+      await handleEmailSignIn(trimmedEmail, passwordInput);
     }
   };
 
@@ -66,27 +107,27 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
         ) : null}
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-12 lg:py-16 grid lg:grid-cols-12 gap-12 items-start">
-        <div className="lg:col-span-6 space-y-6">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-10 lg:py-14 grid lg:grid-cols-12 gap-10 items-start">
+        <div className="lg:col-span-6 space-y-5">
           <p className="text-xs font-medium tracking-wide text-indigo-600 dark:text-indigo-400">
             {isOnboardingOnly ? 'Configuração Inicial · MN Organiza' : 'MN Organiza · 6 Pilares Dinâmicos · v2.0'}
           </p>
-          <h1 className="font-display text-4xl lg:text-5xl font-bold tracking-tight text-balance leading-[1.12]">
+          <h1 className="font-display text-3xl lg:text-4xl font-bold tracking-tight text-balance leading-[1.15]">
             {isOnboardingOnly
               ? 'Escolha como iniciar seu primeiro espaço de trabalho MN.'
               : 'Planejamento, Gestão, Engenharia, Equipe e Estudos no mesmo sistema.'}
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-            Gerencie seus pilares editáveis, Kanban e Gantt com arrasta e solta, subtarefas e links de pastas, organizações de Micael, Mapa Mental interativo, Relógio de Alarmes em massa, Produtos & Serviços, 5 veículos de engenharia e estudos FSRS.
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
+            Gerencie seus pilares editáveis, Kanban e Gantt com arrasta e solta, subtarefas e links de pastas, organizações de Micael, Mapa Mental interativo, Relógio de Alarmes em massa, Produtos & Serviços, 5 veículos de engenharia e estudos completos.
           </p>
 
           {!isOnboardingOnly && (
-            <div className="pt-2 space-y-3">
+            <div className="pt-1 space-y-4 max-w-md">
               <button
                 type="button"
                 disabled={authBusy}
                 onClick={handleGoogleSignIn}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-sm hover:opacity-90 disabled:opacity-60 transition-opacity shadow-sm"
+                className="w-full inline-flex items-center justify-center gap-3 px-6 py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-sm hover:opacity-90 disabled:opacity-60 transition-opacity shadow-sm"
               >
                 {authBusy ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -95,17 +136,134 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
                     <path fill="currentColor" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.48-1.73 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.78 4.2 14.68 3.3 12.17 3.3 7.1 3.3 3 7.4 3 12.5s4.1 9.2 9.17 9.2c5.29 0 8.81-3.72 8.81-8.96 0-.6-.06-1.06-.15-1.64Z" />
                   </svg>
                 )}
-                {authBusy ? 'Conectando com o Google...' : 'Continuar com o Google'}
+                {authBusy ? 'Conectando...' : 'Continuar com o Google'}
               </button>
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Autenticação OAuth 2.0 com isolamento de workspaces MN no PostgreSQL</span>
-              </div>
+
               {authError && (
-                <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                  {authError}
-                </div>
+                <UnauthorizedDomainNotice
+                  errorMessage={authError}
+                  isUnauthorizedDomain={authErrorCode === 'auth/unauthorized-domain'}
+                />
               )}
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                <span className="px-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  ou acesse com e-mail e senha (funciona em qualquer domínio)
+                </span>
+                <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3.5 shadow-xs">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-xs font-medium">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailTab('login');
+                      setLocalFormError(null);
+                    }}
+                    className={`py-1.5 rounded-md transition-colors ${
+                      emailTab === 'login'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Entrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailTab('register');
+                      setLocalFormError(null);
+                    }}
+                    className={`py-1.5 rounded-md transition-colors ${
+                      emailTab === 'register'
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Criar conta
+                  </button>
+                </div>
+
+                <form onSubmit={handleEmailSubmit} className="space-y-2.5" noValidate>
+                  {emailTab === 'register' && (
+                    <div>
+                      <label htmlFor="auth-name-input" className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Nome
+                      </label>
+                      <div className="relative">
+                        <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-name-input"
+                          type="text"
+                          autoComplete="name"
+                          value={nameInput}
+                          onChange={(e) => setNameInput(e.target.value)}
+                          placeholder="Seu nome"
+                          className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label htmlFor="auth-email-input" className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      E-mail
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="auth-email-input"
+                        type="email"
+                        autoComplete="email"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="seu@email.com"
+                        className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="auth-password-input" className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Senha {emailTab === 'register' ? '(mínimo 8 caracteres)' : ''}
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="auth-password-input"
+                        type="password"
+                        autoComplete={emailTab === 'register' ? 'new-password' : 'current-password'}
+                        value={passwordInput}
+                        onChange={(e) => setPasswordInput(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      />
+                    </div>
+                  </div>
+
+                  {localFormError && (
+                    <div role="alert" className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300">
+                      {localFormError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                  >
+                    {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {emailTab === 'register' ? 'Criar conta e sincronizar' : 'Entrar com e-mail e senha'}
+                  </button>
+                </form>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Autenticação segura com isolamento de workspaces MN no PostgreSQL</span>
+              </div>
             </div>
           )}
 
@@ -115,7 +273,8 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
                 <div className="flex items-center gap-2.5 p-3 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
                   <span>
-                    Conta Google conectada: <strong>{firebaseUser.displayName || firebaseUser.email}</strong>
+                    {firebaseUser.provider === 'google' ? 'Conta Google conectada:' : 'Conta conectada:'}{' '}
+                    <strong>{firebaseUser.displayName || firebaseUser.email}</strong>
                   </span>
                 </div>
               )}
@@ -133,9 +292,10 @@ export const AuthGate: React.FC<{ isOnboardingOnly?: boolean }> = ({ isOnboardin
                 />
               </div>
               {authError && (
-                <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-                  {authError}
-                </div>
+                <UnauthorizedDomainNotice
+                  errorMessage={authError}
+                  isUnauthorizedDomain={authErrorCode === 'auth/unauthorized-domain'}
+                />
               )}
             </div>
           )}

@@ -13,11 +13,31 @@ import {
   listWorkspacesForUser,
   saveWorkspaceInDb,
 } from './src/db/repository.ts';
+import {
+  AuthConflictError,
+  loginEmailAccount,
+  registerEmailAccount,
+  revokeSessionTokenInDb,
+} from './src/db/authRepo.ts';
+import {
+  createRateLimiter,
+  isLocalSessionToken,
+  validateLoginInput,
+  validateRegistrationInput,
+} from './src/lib/passwordAuth.ts';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const authRateLimiter = createRateLimiter({ maxAttempts: 25, windowMs: 15 * 60 * 1000 });
+
+function getClientKey(req: express.Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const ip = typeof fwd === 'string' ? fwd.split(',')[0].trim() : req.ip || 'unknown';
+  return ip || 'unknown';
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -31,6 +51,98 @@ function getGeminiClient(): GoogleGenAI | null {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
+
+  // Email + Password authentication backed by Cloud SQL PostgreSQL (works on any domain)
+  app.post('/api/auth/register', async (req, res) => {
+    if (!authRateLimiter.check(`reg:${getClientKey(req)}`)) {
+      res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' });
+      return;
+    }
+    const check = validateRegistrationInput(req.body ?? {});
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+    try {
+      const result = await registerEmailAccount({
+        name: check.name,
+        email: check.email,
+        password: check.password,
+      });
+      res.status(201).json({
+        token: result.token,
+        user: {
+          uid: result.user.uid,
+          email: result.user.email,
+          displayName: result.user.name,
+          photoURL: result.user.avatarUrl || null,
+          provider: 'email',
+        },
+      });
+    } catch (error: unknown) {
+      if (error instanceof AuthConflictError) {
+        res.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Erro ao criar conta.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    if (!authRateLimiter.check(`login:${getClientKey(req)}`)) {
+      res.status(429).json({ error: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.' });
+      return;
+    }
+    const check = validateLoginInput(req.body ?? {});
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+    try {
+      const result = await loginEmailAccount({ email: check.email, password: check.password });
+      if (!result) {
+        res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+        return;
+      }
+      res.json({
+        token: result.token,
+        user: {
+          uid: result.user.uid,
+          email: result.user.email,
+          displayName: result.user.name,
+          photoURL: result.user.avatarUrl || null,
+          provider: 'email',
+        },
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Erro ao autenticar.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice('Bearer '.length).trim();
+      if (isLocalSessionToken(token)) {
+        await revokeSessionTokenInDb(token);
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res) => {
+    res.json({
+      user: {
+        uid: req.user!.uid,
+        email: req.user!.email ?? null,
+        displayName: req.user!.name ?? null,
+        photoURL: req.user!.picture ?? null,
+        provider: req.user!.provider ?? 'google',
+      },
+    });
+  });
 
   // Authenticated user profile + workspaces bootstrap
   app.get('/api/me/workspaces', requireAuth, async (req: AuthRequest, res) => {
