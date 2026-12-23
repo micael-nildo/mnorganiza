@@ -38,6 +38,7 @@ import {
 } from '../types/platform';
 import { buildDefaultEnemLearningTopics } from './enemCurriculum';
 import { buildDefaultVisualSummaries } from '../utils/visualSummaryPdf';
+import { buildSeedDailyMoneyWorkspace, createEmptyDailyMoneyWorkspace } from '../utils/dailyMoneyLogic';
 import {
   buildDefaultStudyPrepConfig,
   buildDefaultStudySessions,
@@ -2032,6 +2033,7 @@ export function createSeededWorkspace(id = 'ws-seeded', name = 'MN Completo (Liv
     },
     enemTopics: buildDefaultEnemLearningTopics(),
     visualSummaries: buildDefaultVisualSummaries(),
+    dailyMoney: buildSeedDailyMoneyWorkspace(),
     mindMaps: buildSeedMindMaps(),
     alarms: buildSeedAlarms(),
     productsServices: buildSeedProductsServices(),
@@ -2292,6 +2294,7 @@ export function createEmptyWorkspace(id = 'ws-empty', name = 'Meu Espaço MN (Do
     enemMedicinaProgress: { watchedLessonIds: [], answeredQuestions: {}, completedPhaseIds: [] },
     enemTopics: [],
     visualSummaries: [],
+    dailyMoney: createEmptyDailyMoneyWorkspace(),
     mindMaps: [],
     alarms: [],
     productsServices: [],

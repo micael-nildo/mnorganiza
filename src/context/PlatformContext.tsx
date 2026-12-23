@@ -54,6 +54,7 @@ import {
 } from '../data/enemMedicina2027';
 import { buildDefaultEnemLearningTopics } from '../data/enemCurriculum';
 import { buildDefaultVisualSummaries } from '../utils/visualSummaryPdf';
+import { buildSeedDailyMoneyWorkspace, createEmptyDailyMoneyWorkspace } from '../utils/dailyMoneyLogic';
 import { removeItaStudyTasks } from '../utils/cronogramaHelpers';
 import {
   DEFAULT_KANBAN_COLUMNS,
@@ -330,6 +331,16 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
       : base.mode === 'seeded'
         ? buildDefaultVisualSummaries()
         : [];
+  merged.dailyMoney =
+    ws.dailyMoney && ws.dailyMoney.config
+      ? {
+          config: ws.dailyMoney.config,
+          actions: Array.isArray(ws.dailyMoney.actions) ? ws.dailyMoney.actions : [],
+          entries: Array.isArray(ws.dailyMoney.entries) ? ws.dailyMoney.entries : [],
+        }
+      : base.mode === 'seeded'
+        ? buildSeedDailyMoneyWorkspace()
+        : createEmptyDailyMoneyWorkspace();
   merged.essaySubmissions = Array.isArray(ws.essaySubmissions) ? ws.essaySubmissions : [];
   merged.concursoProgress = ws.concursoProgress
     ? {
@@ -965,6 +976,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         alarms: ws.alarms.filter((x) => !x.isTemplateSeed),
         productsServices: ws.productsServices.filter((x) => !x.isTemplateSeed),
         salesOrders: ws.salesOrders.filter((x) => !x.isTemplateSeed),
+        dailyMoney: ws.dailyMoney
+          ? {
+              ...ws.dailyMoney,
+              actions: ws.dailyMoney.actions.filter((x) => !x.isTemplateSeed),
+              entries: ws.dailyMoney.entries.filter((x) => !x.isTemplateSeed),
+            }
+          : createEmptyDailyMoneyWorkspace(),
       }),
       'Dados de exemplo removidos (seus registros próprios foram preservados).',
     );
@@ -1053,6 +1071,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             };
           case 'mapa_mental':
             return { ...ws, mindMaps: buildSeedMindMaps() };
+          case 'jogo':
+            return { ...ws, dailyMoney: buildSeedDailyMoneyWorkspace() };
           case 'alarmes':
             return { ...ws, alarms: buildSeedAlarms() };
           default:

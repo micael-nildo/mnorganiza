@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { UnauthorizedDomainNotice } from '../components/UnauthorizedDomainNotice';
+import { ScheduleSpreadsheetEditor } from '../components/ScheduleSpreadsheetEditor';
 import { NAV_ITEMS } from '../components/AppShell';
 import { TrashBinSection } from '../components/TrashBinSection';
 import {
@@ -696,15 +697,18 @@ export const SettingsModule: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6 max-w-7xl">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
           Configurações, Perfil & Dados
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Edição em massa de todas as páginas, ordenação personalizada dos módulos, conta Google, workspaces e backups
+          Planilha completa do cronograma e tarefas, edição em massa, módulos do menu lateral, lixeira, conta e backups
         </p>
       </div>
+
+      {/* SECTION: SPREADSHEET ENVIRONMENT FOR SCHEDULE & TASKS */}
+      <ScheduleSpreadsheetEditor />
 
       {/* SECTION: MODULE MANAGER (CREATE, EDIT, HIDE, REORDER) */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">

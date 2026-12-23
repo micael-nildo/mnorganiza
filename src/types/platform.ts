@@ -1136,6 +1136,60 @@ export interface TrashItem {
   payload: Record<string, unknown>;
 }
 
+export type DailyMoneyCategory =
+  | 'Prospecção'
+  | 'Vendas'
+  | 'Entrega'
+  | 'Marketing'
+  | 'Cobrança'
+  | 'Produto';
+
+export type DailyMoneyActionStatus = 'Pendente' | 'Em execução' | 'Concluído';
+
+export interface DailyMoneyAction {
+  id: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  stream: string;
+  category: DailyMoneyCategory;
+  priority: 'Alta' | 'Média' | 'Baixa';
+  startTime?: string; // HH:mm
+  estimatedMinutes: number;
+  expectedAmount: number;
+  earnedAmount: number;
+  status: DailyMoneyActionStatus;
+  notes?: string;
+  isRecurringDaily?: boolean;
+  isTemplateSeed?: boolean;
+}
+
+export interface DailyIncomeEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  stream: string;
+  amount: number;
+  cost: number;
+  paymentMethod: 'PIX' | 'Cartão' | 'Transferência' | 'Dinheiro' | 'Plataforma';
+  time?: string;
+  linkedActionId?: string;
+  notes?: string;
+  isTemplateSeed?: boolean;
+}
+
+export interface DailyIncomeConfig {
+  dailyGoal: number;
+  monthlyGoal: number;
+  workDaysPerMonth: number;
+  streams: string[];
+}
+
+export interface DailyMoneyWorkspace {
+  config: DailyIncomeConfig;
+  actions: DailyMoneyAction[];
+  entries: DailyIncomeEntry[];
+}
+
 export interface WorkspaceData {
   id: string;
   name: string;
@@ -1181,6 +1235,7 @@ export interface WorkspaceData {
   visualSummaries?: VisualSummaryDoc[];
   essaySubmissions?: EssaySubmission[];
   concursoProgress?: ConcursoStudyProgress;
+  dailyMoney?: DailyMoneyWorkspace;
   mindMaps: MindMapDoc[];
   alarms: AlarmItem[];
   productsServices: ProductServiceItem[];
