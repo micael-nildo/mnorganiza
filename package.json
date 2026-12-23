@@ -24,6 +24,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "@xyflow/react": "^13.1.0",
     "dagre": "^0.8.5",
+    "docx": "^9.19.0",
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.4",

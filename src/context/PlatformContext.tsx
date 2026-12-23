@@ -55,6 +55,12 @@ import {
 import { buildDefaultEnemLearningTopics } from '../data/enemCurriculum';
 import { buildDefaultVisualSummaries } from '../utils/visualSummaryPdf';
 import { buildSeedDailyMoneyWorkspace, createEmptyDailyMoneyWorkspace } from '../utils/dailyMoneyLogic';
+import {
+  buildDefaultFutureTeamRoles,
+  buildDefaultSoloLeadershipRoles,
+  buildDetailedCurriculumFromSchedule,
+  sanitizeCurriculumRole,
+} from '../utils/cronogramaCurriculumBuilder';
 import { removeItaStudyTasks } from '../utils/cronogramaHelpers';
 import {
   DEFAULT_KANBAN_COLUMNS,
@@ -615,15 +621,17 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
     'MN Studio 3D & Criativo': 'Estúdio Prisma 3D & Criativo',
     'Equipe Foguete': 'Equipe Astra Propulsão Aeroespacial',
     'Equipe Foguetemodelismo Mojave': 'Equipe Astra Propulsão Aeroespacial',
-    'Equipe Carro': 'Scuderia Apex Dynamics',
-    'Equipe Formula Student / F1 Concept': 'Scuderia Apex Dynamics',
+    'Equipe Carro': 'Ímpeto Fórmula Racing (FSAE/FSG)',
+    'Equipe Formula Student / F1 Concept': 'Ímpeto Fórmula Racing (FSAE/FSG)',
+    'Scuderia Apex Dynamics': 'Ímpeto Fórmula Racing (FSAE/FSG)',
+    'Scuderia Apex Dynamics (FSAE/FSG)': 'Ímpeto Fórmula Racing (FSAE/FSG)',
   };
 
   if (merged.curriculum) {
     const nextExps = merged.curriculum.experiences.map((exp) => ({
       ...exp,
       organization: stripMojave(CREATIVE_ORG_MAP[exp.organization] || exp.organization),
-      role: stripMojave(exp.role),
+      role: sanitizeCurriculumRole(stripMojave(exp.role)),
       highlights: exp.highlights.map((h) => stripMojave(h)),
     }));
     const existingExpIds = new Set(nextExps.map((e) => e.id));
@@ -634,11 +642,40 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
       nextExps.push(...missingCreativeTeams);
     }
 
+    const fallbackScheduleBuild =
+      !merged.curriculum.soloLeadershipRoles?.length || !merged.curriculum.futureTeamRoles?.length
+        ? buildDetailedCurriculumFromSchedule(merged, { baseIdentity: merged.curriculum })
+        : null;
+
+    const soloLeadershipRoles = (
+      merged.curriculum.soloLeadershipRoles && merged.curriculum.soloLeadershipRoles.length > 0
+        ? merged.curriculum.soloLeadershipRoles
+        : fallbackScheduleBuild?.curriculum.soloLeadershipRoles ||
+          buildDefaultSoloLeadershipRoles([], merged.tasks)
+    ).map((r) => ({
+      ...r,
+      role: sanitizeCurriculumRole(stripMojave(r.role)),
+      organization: stripMojave(r.organization),
+    }));
+
+    const futureTeamRoles = (
+      merged.curriculum.futureTeamRoles && merged.curriculum.futureTeamRoles.length > 0
+        ? merged.curriculum.futureTeamRoles
+        : fallbackScheduleBuild?.curriculum.futureTeamRoles ||
+          buildDefaultFutureTeamRoles([], merged.tasks)
+    ).map((r) => ({
+      ...r,
+      role: sanitizeCurriculumRole(stripMojave(r.role)),
+      organization: stripMojave(r.organization),
+    }));
+
     merged.curriculum = {
       ...merged.curriculum,
       headline: stripMojave(merged.curriculum.headline),
       summary: stripMojave(merged.curriculum.summary),
       experiences: nextExps,
+      soloLeadershipRoles,
+      futureTeamRoles,
       projects: merged.curriculum.projects.map((p) => ({
         ...p,
         name: stripMojave(p.name),
@@ -650,6 +687,16 @@ function normalizeWorkspace(ws: Partial<WorkspaceData>): WorkspaceData {
         description: stripMojave(a.description),
       })),
     };
+
+    const isLegacySeedCv =
+      merged.tasks.length > 0 &&
+      merged.curriculum.experiences.every((e) => /^exp-[1-6]$/.test(e.id)) &&
+      !merged.curriculum.experiences.some((e) => e.id.startsWith('exp-crono-'));
+    if (isLegacySeedCv) {
+      merged.curriculum = buildDetailedCurriculumFromSchedule(merged, {
+        baseIdentity: merged.curriculum,
+      }).curriculum;
+    }
   }
 
   return merged;

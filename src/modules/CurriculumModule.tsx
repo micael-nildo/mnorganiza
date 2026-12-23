@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Award,
   Briefcase,
+  CalendarRange,
   Check,
   Copy,
   Download,
   Edit3,
   Eye,
+  FileDown,
   FileText,
   Github,
   Globe,
@@ -19,15 +21,27 @@ import {
   Printer,
   RefreshCw,
   Trash2,
+  UserCheck,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { FolderLinkButton } from '../components/FolderLinkButton';
+import {
+  buildDetailedCurriculumFromSchedule,
+  formatCurriculumMarkdown,
+  formatCurriculumPlainText,
+  formatPeriodRange,
+  sanitizeCurriculumRole,
+} from '../utils/cronogramaCurriculumBuilder';
+import { downloadDetailedCurriculumPdf } from '../utils/curriculumPdf';
+import { downloadDetailedCurriculumDocx } from '../utils/curriculumDocx';
 import type {
   CurriculumAchievement,
   CurriculumData,
   CurriculumEducation,
   CurriculumExperience,
+  CurriculumOrgRole,
   CurriculumProject,
   CurriculumSkillGroup,
 } from '../types/platform';
@@ -38,12 +52,48 @@ export const CurriculumModule: React.FC = () => {
 
   const [mode, setMode] = useState<'preview' | 'editor'>('preview');
   const [copiedText, setCopiedText] = useState(false);
+  const [exportingDocx, setExportingDocx] = useState(false);
+  const [selectedPillars, setSelectedPillars] = useState<string[]>([]);
+  const [showScheduleMatrix, setShowScheduleMatrix] = useState(true);
+
+  const scheduleReport = useMemo(
+    () =>
+      buildDetailedCurriculumFromSchedule(activeWorkspace, {
+        selectedPillars: selectedPillars.length > 0 ? selectedPillars : undefined,
+        baseIdentity: cv,
+      }),
+    [activeWorkspace, selectedPillars, cv],
+  );
+
+  const effectiveSelectedPillars =
+    selectedPillars.length > 0 ? selectedPillars : scheduleReport.availablePillars;
+
+  const togglePillarFilter = (pillar: string) => {
+    setSelectedPillars((prev) => {
+      const current = prev.length > 0 ? prev : scheduleReport.availablePillars;
+      if (current.includes(pillar)) {
+        const next = current.filter((p) => p !== pillar);
+        return next.length > 0 ? next : [pillar];
+      }
+      return [...current, pillar];
+    });
+  };
 
   // Quick-add form states
   const [newExpOrg, setNewExpOrg] = useState('');
   const [newExpRole, setNewExpRole] = useState('');
   const [newExpPeriod, setNewExpPeriod] = useState('2026 – Atual');
   const [newExpHighlight, setNewExpHighlight] = useState('');
+
+  const [newSoloRole, setNewSoloRole] = useState('');
+  const [newSoloOrg, setNewSoloOrg] = useState('');
+  const [newSoloArea, setNewSoloArea] = useState('');
+  const [newSoloResp, setNewSoloResp] = useState('');
+
+  const [newFutureRole, setNewFutureRole] = useState('');
+  const [newFutureOrg, setNewFutureOrg] = useState('');
+  const [newFutureArea, setNewFutureArea] = useState('');
+  const [newFutureResp, setNewFutureResp] = useState('');
 
   const [newEduInst, setNewEduInst] = useState('');
   const [newEduDegree, setNewEduDegree] = useState('');
@@ -78,78 +128,25 @@ export const CurriculumModule: React.FC = () => {
     );
   };
 
-  // Sync automatically from MN Organiza (Organizations, Engineering Vehicles, Portfolio)
-  const handleSyncFromMN = () => {
-    const cleanText = (s: string) => s.replace(/\bmojave\s+sphinx\b/gi, 'Astra-X').replace(/\bmojave\b/gi, '').replace(/\s{2,}/g, ' ').trim();
-    const creativeMap: Record<string, string> = {
-      'MN Studio 3D & Criativo': 'Estúdio Prisma 3D & Criativo',
-      'Equipe Foguete': 'Equipe Astra Propulsão Aeroespacial',
-      'Equipe Carro': 'Scuderia Apex Dynamics',
-    };
-    patchCv((prev) => {
-      const existingOrgIds = new Set(prev.experiences.map((e) => e.linkedOrgId).filter(Boolean));
-      const syncedExps: CurriculumExperience[] = activeWorkspace.organizations
-        .filter((o) => !existingOrgIds.has(o.id))
-        .map((o) => ({
-          id: `exp-sync-${o.id}`,
-          organization: cleanText(creativeMap[o.name] || o.name),
-          role: cleanText(o.micaelRoles.join(' · ') || 'Integrante'),
-          area: o.micaelArea || o.orgType,
-          period: `${o.startDate.slice(0, 7)} – ${o.endDate === 'Atual' ? 'Atual' : o.endDate.slice(0, 7)}`,
-          location: o.orgType,
-          linkedOrgId: o.id,
-          highlights: [
-            cleanText(o.responsibilities || `Atuação em ${o.micaelArea} com dedicação de ${o.weeklyHours}h/semana.`),
-          ],
-        }));
-
-      const existingProjNames = new Set(prev.projects.map((p) => p.name.toLowerCase()));
-      const syncedProjects: CurriculumProject[] = activeWorkspace.vehicles
-        .filter((v) => !existingProjNames.has(cleanText(v.name).toLowerCase()))
-        .map((v) => ({
-          id: `prj-sync-${v.id}`,
-          name: cleanText(v.name),
-          category: 'Engenharia Veicular',
-          period: '2026 – 2027',
-          summary: cleanText(v.subtitle),
-          technologies: ['CAD 3D', 'Simulação', 'BOM Técnica'],
-        }));
-
-      return {
-        ...prev,
-        experiences: [...prev.experiences, ...syncedExps],
-        projects: [...prev.projects, ...syncedProjects],
-      };
-    }, 'Currículo sincronizado com Equipe e Engenharia da MN Organiza.');
+  // Rebuild detailed curriculum directly from the user's Cronograma
+  const handleRebuildFromSchedule = () => {
+    const built = buildDetailedCurriculumFromSchedule(activeWorkspace, {
+      selectedPillars: selectedPillars.length > 0 ? selectedPillars : undefined,
+      baseIdentity: cv,
+    });
+    patchCv(
+      () => built.curriculum,
+      `Currículo detalhado atualizado com ${built.totalTasks} entregas do Cronograma.`,
+    );
   };
 
   const handleCopyPlainText = async () => {
-    const lines = [
-      cv.fullName.toUpperCase(),
-      cv.headline,
-      `${cv.location} | ${cv.email} | ${cv.phone}`,
-      `LinkedIn: ${cv.linkedinUrl} | GitHub: ${cv.githubUrl}`,
-      '',
-      'RESUMO PROFISSIONAL',
-      cv.summary,
-      '',
-      'EXPERIÊNCIA & LIDERANÇA',
-      ...cv.experiences.flatMap((e) => [
-        `${e.role} — ${e.organization} (${e.period})`,
-        ...e.highlights.map((h) => `• ${h}`),
-      ]),
-      '',
-      'PROJETOS DE DESTAQUE',
-      ...cv.projects.map((p) => `• ${p.name} (${p.category}): ${p.summary} [${p.technologies.join(', ')}]`),
-      '',
-      'FORMAÇÃO ACADÊMICA',
-      ...cv.education.map((ed) => `• ${ed.degree} — ${ed.institution} (${ed.period})`),
-      '',
-      'COMPETÊNCIAS TÉCNICAS',
-      ...cv.skillGroups.map((sg) => `• ${sg.category}: ${sg.items.join(', ')}`),
-    ];
+    const text = formatCurriculumPlainText(
+      cv,
+      showScheduleMatrix ? scheduleReport.pillarMetrics : undefined,
+    );
     try {
-      await navigator.clipboard.writeText(lines.join('\n'));
+      await navigator.clipboard.writeText(text);
       setCopiedText(true);
       setTimeout(() => setCopiedText(false), 2000);
     } catch {
@@ -158,80 +155,64 @@ export const CurriculumModule: React.FC = () => {
   };
 
   const handleExportMarkdown = () => {
-    const md = [
-      `# ${cv.fullName}`,
-      `> ${cv.headline}`,
-      '',
-      `- **Localização:** ${cv.location}`,
-      `- **E-mail:** ${cv.email}`,
-      `- **Telefone:** ${cv.phone}`,
-      `- **LinkedIn:** ${cv.linkedinUrl}`,
-      `- **GitHub:** ${cv.githubUrl}`,
-      '',
-      '## Resumo Profissional',
-      cv.summary,
-      '',
-      '## Experiência & Liderança',
-      ...cv.experiences.flatMap((e) => [
-        `### ${e.role} — ${e.organization} (${e.period})`,
-        ...e.highlights.map((h) => `- ${h}`),
-        '',
-      ]),
-      '## Projetos de Destaque',
-      ...cv.projects.flatMap((p) => [
-        `### ${p.name} · *${p.category}* (${p.period})`,
-        p.summary,
-        `**Tecnologias:** ${p.technologies.join(', ')}`,
-        '',
-      ]),
-      '## Formação Acadêmica',
-      ...cv.education.map((ed) => `- **${ed.degree}** — ${ed.institution} (${ed.period}) · ${ed.details}`),
-      '',
-      '## Competências Técnicas',
-      ...cv.skillGroups.map((sg) => `- **${sg.category}:** ${sg.items.join(', ')}`),
-      '',
-      '## Idiomas',
-      ...cv.languages.map((l) => `- **${l.language}:** ${l.level}`),
-    ].join('\n');
-
+    const md = formatCurriculumMarkdown(
+      cv,
+      showScheduleMatrix ? scheduleReport.pillarMetrics : undefined,
+    );
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'curriculo-micael-nildo-oliveira-souza.md';
+    a.download = 'curriculo-detalhado-cronograma.md';
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Top Controls (hidden when printing A4 PDF) */}
-      <div className="print:hidden flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-indigo-600/15 text-indigo-600 dark:text-indigo-400">
-              <FileText className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Currículo Profissional MN
-            </span>
-          </div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1">
-            {cv.fullName}
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Currículo estruturado pronto para PDF A4, editável e sincronizado com Equipe, Engenharia e Portfólio
-          </p>
-        </div>
+  const handleDownloadPdf = () => {
+    downloadDetailedCurriculumPdf(
+      cv,
+      showScheduleMatrix ? scheduleReport.pillarMetrics : [],
+    );
+  };
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80">
+  const handleDownloadDocx = async () => {
+    if (exportingDocx) return;
+    setExportingDocx(true);
+    try {
+      await downloadDetailedCurriculumDocx(
+        cv,
+        showScheduleMatrix ? scheduleReport.pillarMetrics : [],
+      );
+    } finally {
+      setExportingDocx(false);
+    }
+  };
+
+  const soloLeadershipRoles = cv.soloLeadershipRoles || [];
+  const futureTeamRoles = cv.futureTeamRoles || [];
+
+  return (
+    <div data-testid="curriculum-module" className="max-w-6xl mx-auto space-y-6 pb-10">
+      {/* Top Controls (hidden when printing A4 PDF) */}
+      <div className="print:hidden flex flex-col gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Currículo Detalhado · {cv.fullName}
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Montado com as entregas, projetos, liderança solo, cargos futuros e métricas reais do Cronograma.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 self-start lg:self-auto shrink-0">
             <button
               type="button"
+              data-testid="cv-tab-preview"
               onClick={() => setMode('preview')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'preview'
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -240,10 +221,11 @@ export const CurriculumModule: React.FC = () => {
             </button>
             <button
               type="button"
+              data-testid="cv-tab-editor"
               onClick={() => setMode('editor')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'editor'
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -251,29 +233,22 @@ export const CurriculumModule: React.FC = () => {
               Editar Dados
             </button>
           </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={handleSyncFromMN}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-cyan-600" />
-            Sincronizar com MN
-          </button>
-
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleCopyPlainText}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {copiedText ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedText ? 'Copiado!' : 'Copiar Texto'}
+            {copiedText ? 'Copiado' : 'Copiar Texto'}
           </button>
 
           <button
             type="button"
             onClick={handleExportMarkdown}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Exportar .MD
@@ -281,18 +256,128 @@ export const CurriculumModule: React.FC = () => {
 
           <button
             type="button"
+            data-testid="cv-download-docx"
+            disabled={exportingDocx}
+            onClick={handleDownloadDocx}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 text-xs font-semibold hover:bg-indigo-100/80 dark:hover:bg-indigo-900/60 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            {exportingDocx ? 'Gerando .DOCX...' : 'Exportar Documento (.DOCX)'}
+          </button>
+
+          <button
+            type="button"
+            data-testid="cv-download-pdf"
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            Baixar PDF A4
+          </button>
+
+          <button
+            type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
-            Imprimir / PDF A4
+            Imprimir
           </button>
         </div>
       </div>
 
+      {/* Cronograma -> Currículo Source Control Panel */}
+      <section
+        aria-label="Fonte de dados do Cronograma"
+        className="print:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+      >
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+              <CalendarRange className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>Base do Cronograma Integrada</span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              {scheduleReport.totalTasks} entregas EAP · {scheduleReport.completedTasks} concluídas ·{' '}
+              {scheduleReport.completedSubtasks}/{scheduleReport.totalSubtasks} subtarefas · ~
+              {scheduleReport.totalHours.toLocaleString('pt-BR')}h · {scheduleReport.dateSpanLabel}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer whitespace-nowrap mr-1">
+              <input
+                type="checkbox"
+                checked={showScheduleMatrix}
+                onChange={(e) => setShowScheduleMatrix(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Matriz EAP
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setActiveModule('cronograma')}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Abrir Cronograma
+            </button>
+
+            <button
+              type="button"
+              data-testid="cv-rebuild-from-schedule"
+              onClick={handleRebuildFromSchedule}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Montar / Atualizar do Cronograma
+            </button>
+          </div>
+        </div>
+
+        {/* Pillar Scope Selector */}
+        {scheduleReport.availablePillars.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <span className="text-xs text-slate-500 dark:text-slate-400 mr-1">Pilares incluídos:</span>
+            <button
+              type="button"
+              onClick={() => setSelectedPillars([])}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedPillars.length === 0
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              }`}
+            >
+              Todos ({scheduleReport.availablePillars.length})
+            </button>
+            {scheduleReport.availablePillars.map((pillar) => {
+              const active = effectiveSelectedPillars.includes(pillar);
+              return (
+                <button
+                  key={pillar}
+                  type="button"
+                  data-testid={`cv-pillar-filter-${pillar}`}
+                  onClick={() => togglePillarFilter(pillar)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-transparent hover:text-slate-800'
+                  }`}
+                >
+                  {pillar}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* MODE 1: A4 EXECUTIVE RESUME SHEET */}
       {mode === 'preview' && (
-        <article className="max-w-[920px] mx-auto rounded-2xl print:rounded-none border border-slate-200 dark:border-slate-800 print:border-0 bg-white dark:bg-slate-900 print:bg-white text-slate-900 dark:text-slate-100 print:text-slate-900 shadow-sm print:shadow-none overflow-hidden">
+        <article
+          data-testid="cv-a4-sheet"
+          className="max-w-[940px] mx-auto rounded-xl print:rounded-none border border-slate-200 dark:border-slate-800 print:border-0 bg-white dark:bg-slate-900 print:bg-white text-slate-900 dark:text-slate-100 print:text-slate-900 shadow-xs print:shadow-none overflow-hidden"
+        >
           {/* Header Banner */}
           <header className="px-8 py-7 border-b border-slate-200 dark:border-slate-800 print:border-slate-300 bg-slate-50/70 dark:bg-slate-950/50 print:bg-white">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -402,6 +487,83 @@ export const CurriculumModule: React.FC = () => {
               </div>
             </section>
 
+            {/* Solo Organization Leadership (1 Person) */}
+            {soloLeadershipRoles.length > 0 && (
+              <section data-testid="cv-solo-leadership" className="space-y-3.5">
+                <h3 className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                  <UserCheck className="w-3.5 h-3.5" />
+                  Cargos de Liderança · Organização Individual (1 Pessoa)
+                </h3>
+                <div className="space-y-3.5">
+                  {soloLeadershipRoles.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 print:border-slate-300 p-4 space-y-1.5"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                        <div>
+                          <span className="font-display font-bold text-sm text-slate-900 dark:text-white print:text-slate-900">
+                            {item.role}
+                          </span>
+                          <span className="text-slate-400 mx-1.5">·</span>
+                          <span className="font-semibold text-sm text-indigo-700 dark:text-indigo-400 print:text-slate-800">
+                            {item.organization}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                          {item.teamSizeLabel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {item.area} · {item.horizon}
+                      </div>
+                      <ul className="list-disc pl-5 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 print:text-slate-800 pt-0.5">
+                        {item.responsibilities.map((resp, idx) => (
+                          <li key={idx}>{resp}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Future Roles for Multi-Person Organizations (2+ People) */}
+            {futureTeamRoles.length > 0 && (
+              <section data-testid="cv-future-team-roles" className="space-y-3.5">
+                <h3 className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                  <Users className="w-3.5 h-3.5" />
+                  Cargos Futuros · Organização com Equipe (2+ Pessoas)
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {futureTeamRoles.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 print:border-slate-300 p-4 space-y-1.5"
+                    >
+                      <div className="font-display font-bold text-sm text-slate-900 dark:text-white print:text-slate-900">
+                        {item.role}
+                      </div>
+                      <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400 print:text-slate-800">
+                        {item.organization}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {item.teamSizeLabel} · {item.horizon}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Escopo: {item.area}
+                      </div>
+                      <ul className="list-disc pl-4 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 print:text-slate-800 pt-1">
+                        {item.responsibilities.map((resp, idx) => (
+                          <li key={idx}>{resp}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Featured Technical & Management Projects */}
             <section className="space-y-3.5">
               <h3 className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1.5">
@@ -432,16 +594,11 @@ export const CurriculumModule: React.FC = () => {
                     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 print:text-slate-700">
                       {prj.summary}
                     </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {prj.technologies.map((tech) => (
-                        <span
-                          key={tech}
-                          className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 print:bg-slate-100 text-[10px] font-mono text-slate-700 dark:text-slate-300 print:text-slate-800"
-                        >
-                          {tech}
-                        </span>
-                      ))}
-                    </div>
+                    {prj.technologies.length > 0 && (
+                      <div className="pt-1 text-[11px] font-mono text-slate-500 dark:text-slate-400 print:text-slate-700">
+                        {prj.technologies.join(' · ')}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -523,9 +680,62 @@ export const CurriculumModule: React.FC = () => {
                           <p className="text-slate-600 dark:text-slate-400 mt-0.5">{ach.description}</p>
                         )}
                       </div>
-                      <span className="font-mono text-slate-500 shrink-0">{ach.year}</span>
+                      <span className="font-mono tabular-nums text-slate-500 shrink-0">{ach.year}</span>
                     </div>
                   ))}
+                </div>
+              </section>
+            )}
+
+            {/* Quantitative Cronograma EAP Matrix */}
+            {showScheduleMatrix && scheduleReport.pillarMetrics.length > 0 && (
+              <section data-testid="cv-schedule-matrix" className="space-y-3">
+                <h3 className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                  <CalendarRange className="w-3.5 h-3.5" />
+                  Matriz Quantitativa do Cronograma (EAP)
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                        <th className="py-2 pr-3 font-medium">Pilar</th>
+                        <th className="py-2 px-2 font-medium text-right">Entregas</th>
+                        <th className="py-2 px-2 font-medium text-right">Subtarefas</th>
+                        <th className="py-2 px-2 font-medium text-right">Avanço</th>
+                        <th className="py-2 px-2 font-medium text-right">Carga Est.</th>
+                        <th className="py-2 pl-2 font-medium text-right">Período</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                      {scheduleReport.pillarMetrics.map((m) => (
+                        <tr key={m.pillar} className="text-slate-700 dark:text-slate-200 print:text-slate-800">
+                          <td className="py-2 pr-3 font-semibold text-slate-900 dark:text-white print:text-slate-900">
+                            {m.pillar}
+                            {m.subtopics.length > 0 && (
+                              <span className="block font-normal text-[11px] text-slate-500 dark:text-slate-400">
+                                {m.subtopics.slice(0, 4).join(' · ')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono tabular-nums">
+                            {m.completedTasks}/{m.taskCount}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono tabular-nums">
+                            {m.completedSubtasks}/{m.subtaskCount}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono tabular-nums font-medium">
+                            {m.avgProgressPct}%
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono tabular-nums">
+                            {m.totalEstimatedHours}h
+                          </td>
+                          <td className="py-2 pl-2 text-right font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                            {formatPeriodRange(m.startDate, m.endDate)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </section>
             )}
@@ -973,6 +1183,212 @@ export const CurriculumModule: React.FC = () => {
               <input type="text" value={newAchTitle} onChange={(e) => setNewAchTitle(e.target.value)} placeholder="Certificação / Prêmio..." className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               <input type="text" value={newAchIssuer} onChange={(e) => setNewAchIssuer(e.target.value)} placeholder="Emissor / Ano" className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               <button type="submit" className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-medium">+ Marco</button>
+            </form>
+          </section>
+
+          {/* Solo Leadership (1 Person) CRUD */}
+          <section className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+            <h2 className="font-display font-bold text-base">
+              Liderança em Organização Individual (1 Pessoa)
+            </h2>
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {soloLeadershipRoles.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold">{r.role}</div>
+                    <div className="text-slate-500">{r.organization} · {r.area}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchCv(
+                        (p) => ({
+                          ...p,
+                          soloLeadershipRoles: (p.soloLeadershipRoles || []).filter((x) => x.id !== r.id),
+                        }),
+                        'Cargo de liderança individual removido.',
+                      )
+                    }
+                    className="text-slate-400 hover:text-red-600 shrink-0"
+                    aria-label={`Remover ${r.role}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newSoloRole.trim() || !newSoloOrg.trim()) return;
+                const item: CurriculumOrgRole = {
+                  id: `solo-${Date.now()}`,
+                  role: sanitizeCurriculumRole(newSoloRole.trim()),
+                  organization: newSoloOrg.trim(),
+                  scope: 'solo',
+                  teamSizeLabel: 'Organização de 1 pessoa (Solo)',
+                  area: newSoloArea.trim() || 'Gestão & Execução Autônoma',
+                  horizon: 'Atuação Atual · Liderança Individual',
+                  responsibilities: newSoloResp.trim()
+                    ? [newSoloResp.trim()]
+                    : ['Liderança integral de estratégia, operação e entregas em organização de 1 pessoa.'],
+                };
+                patchCv(
+                  (p) => ({
+                    ...p,
+                    soloLeadershipRoles: [item, ...(p.soloLeadershipRoles || [])],
+                  }),
+                  'Cargo de liderança individual adicionado.',
+                );
+                setNewSoloRole('');
+                setNewSoloOrg('');
+                setNewSoloArea('');
+                setNewSoloResp('');
+              }}
+              className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={newSoloRole}
+                  onChange={(e) => setNewSoloRole(e.target.value)}
+                  placeholder="Cargo de liderança solo..."
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+                <input
+                  type="text"
+                  value={newSoloOrg}
+                  onChange={(e) => setNewSoloOrg(e.target.value)}
+                  placeholder="Organização (1 pessoa)..."
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <input
+                type="text"
+                value={newSoloArea}
+                onChange={(e) => setNewSoloArea(e.target.value)}
+                placeholder="Área de atuação..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <input
+                type="text"
+                value={newSoloResp}
+                onChange={(e) => setNewSoloResp(e.target.value)}
+                placeholder="Principal responsabilidade..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-medium"
+              >
+                <Plus className="w-3.5 h-3.5" /> Adicionar Cargo Solo
+              </button>
+            </form>
+          </section>
+
+          {/* Future Multi-Person Team Roles (2+ People) CRUD */}
+          <section className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+            <h2 className="font-display font-bold text-base">
+              Cargos Futuros · Organização com Equipe (2+ Pessoas)
+            </h2>
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {futureTeamRoles.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold">{r.role}</div>
+                    <div className="text-slate-500">{r.organization} · {r.area}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchCv(
+                        (p) => ({
+                          ...p,
+                          futureTeamRoles: (p.futureTeamRoles || []).filter((x) => x.id !== r.id),
+                        }),
+                        'Cargo futuro em equipe removido.',
+                      )
+                    }
+                    className="text-slate-400 hover:text-red-600 shrink-0"
+                    aria-label={`Remover ${r.role}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newFutureRole.trim() || !newFutureOrg.trim()) return;
+                const item: CurriculumOrgRole = {
+                  id: `future-${Date.now()}`,
+                  role: sanitizeCurriculumRole(newFutureRole.trim()),
+                  organization: newFutureOrg.trim(),
+                  scope: 'team_future',
+                  teamSizeLabel: 'Organização com 2+ pessoas (Equipe)',
+                  area: newFutureArea.trim() || 'Coordenação & Escala em Equipe',
+                  horizon: 'Cargo Futuro · Expansão de Equipe',
+                  responsibilities: newFutureResp.trim()
+                    ? [newFutureResp.trim()]
+                    : ['Coordenação de integrantes, delegação de entregas e alinhamento de metas em equipe.'],
+                };
+                patchCv(
+                  (p) => ({
+                    ...p,
+                    futureTeamRoles: [item, ...(p.futureTeamRoles || [])],
+                  }),
+                  'Cargo futuro em equipe adicionado.',
+                );
+                setNewFutureRole('');
+                setNewFutureOrg('');
+                setNewFutureArea('');
+                setNewFutureResp('');
+              }}
+              className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={newFutureRole}
+                  onChange={(e) => setNewFutureRole(e.target.value)}
+                  placeholder="Cargo futuro em equipe..."
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+                <input
+                  type="text"
+                  value={newFutureOrg}
+                  onChange={(e) => setNewFutureOrg(e.target.value)}
+                  placeholder="Organização (2+ pessoas)..."
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <input
+                type="text"
+                value={newFutureArea}
+                onChange={(e) => setNewFutureArea(e.target.value)}
+                placeholder="Escopo / área..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <input
+                type="text"
+                value={newFutureResp}
+                onChange={(e) => setNewFutureResp(e.target.value)}
+                placeholder="Responsabilidade em equipe..."
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-medium"
+              >
+                <Plus className="w-3.5 h-3.5" /> Adicionar Cargo Futuro
+              </button>
             </form>
           </section>
         </div>

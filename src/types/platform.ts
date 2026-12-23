@@ -845,6 +845,17 @@ export interface CurriculumAchievement {
   description: string;
 }
 
+export interface CurriculumOrgRole {
+  id: string;
+  role: string;
+  organization: string;
+  scope: 'solo' | 'team_future';
+  teamSizeLabel: string;
+  area: string;
+  horizon: string;
+  responsibilities: string[];
+}
+
 export interface CurriculumData {
   fullName: string;
   headline: string;
@@ -857,6 +868,8 @@ export interface CurriculumData {
   summary: string;
   languages: Array<{ id: string; language: string; level: string }>;
   experiences: CurriculumExperience[];
+  soloLeadershipRoles?: CurriculumOrgRole[];
+  futureTeamRoles?: CurriculumOrgRole[];
   education: CurriculumEducation[];
   projects: CurriculumProject[];
   skillGroups: CurriculumSkillGroup[];
